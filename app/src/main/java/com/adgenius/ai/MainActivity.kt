@@ -51,7 +51,7 @@ private val Mint = Color(0xFF24B995)
 private val Muted = Color(0xFF788198)
 private val Canvas = Color(0xFFF5F6FA)
 private val Line = Color(0xFFE5E8F0)
-private data class Ad(val title:String,val body:String,val tags:String,val channel:String,val date:String)
+private data class Ad(val title:String,val body:String,val tags:String,val channel:String,val date:String,val priceResearch:String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,6 +69,7 @@ private fun App() {
     var name by rememberSaveable { mutableStateOf("") }
     var details by rememberSaveable { mutableStateOf("") }
     var channel by rememberSaveable { mutableStateOf("Instagram") }
+    var tone by rememberSaveable { mutableStateOf("Persuasivo") }
     var plan by rememberSaveable { mutableStateOf(ctx.getSharedPreferences("adgenius",0).getString("plan","Free") ?: "Free") }
     var history by remember { mutableStateOf(loadAds(ctx)) }
     var signedIn by remember { mutableStateOf(SupabaseRepository.currentUserId(ctx) != null) }
@@ -140,6 +141,17 @@ private fun App() {
                     Spacer(Modifier.height(15.dp))
                     Label("DETALHES EXTRAS")
                     OutlinedTextField(details,{details=it},Modifier.fillMaxWidth().padding(top=6.dp),placeholder={Text("Preço, cor, tamanho, benefícios...")},minLines=3,shape=RoundedCornerShape(12.dp))
+                    Spacer(Modifier.height(15.dp))
+                    Label("ESTILO DO ANÚNCIO")
+                    Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        listOf("Persuasivo","Elegante","Descontraído","Urgência").forEach { style ->
+                            val active = tone == style
+                            Surface(Modifier.weight(1f).clickable { tone = style },color=if(active)Violet else Color.White,shape=RoundedCornerShape(10.dp),border=if(active)null else androidx.compose.foundation.BorderStroke(1.dp,Line)) {
+                                Text(style,Modifier.padding(vertical=11.dp),textAlign=TextAlign.Center,color=if(active)Color.White else Muted,fontSize=9.sp)
+                            }
+                        }
+                    }
+                    Text("A IA pesquisa preços atuais de produtos semelhantes na internet.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=7.dp))
                     Button(onClick={
                         if (isGenerating) return@Button
                         isGenerating = true
@@ -155,6 +167,7 @@ private fun App() {
                                         product,
                                         productDetails,
                                         selectedChannel,
+                                        tone,
                                         selectedPhoto?.let { Uri.parse(it) },
                                         ctx.contentResolver
                                     )
@@ -164,7 +177,24 @@ private fun App() {
                                     generated.optString("body"),
                                     generated.optString("tags"),
                                     selectedChannel,
-                                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date())
+                                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date()),
+                                    generated.optJSONObject("priceResearch")?.let { p ->
+                                        buildString {
+                                            append("PESQUISA DE PREÇOS\\n")
+                                            if (p.optBoolean("found")) {
+                                                if (p.optString("lowPrice").isNotBlank() || p.optString("highPrice").isNotBlank()) append("Faixa encontrada: ${p.optString("lowPrice")} – ${p.optString("highPrice")}\\n")
+                                                if (p.optString("averagePrice").isNotBlank()) append("Média observada: ${p.optString("averagePrice")}\\n")
+                                                if (p.optString("suggestedPrice").isNotBlank()) append("Preço sugerido: ${p.optString("suggestedPrice")}\\n")
+                                                append("Confiança: ${p.optString("confidence")}\\n")
+                                            } else append("Não foram encontrados preços comparáveis confiáveis.\\n")
+                                            append(p.optString("summary"))
+                                            val sources = p.optJSONArray("sources")
+                                            if (sources != null) for (i in 0 until sources.length()) {
+                                                val s = sources.optJSONObject(i) ?: continue
+                                                append("\\nFonte: ${s.optString("title")} ${s.optString("url")}")
+                                            }
+                                        }
+                                    } ?: "Pesquisa de preços indisponível."
                                 )
                                 latest = ad
                                 history = listOf(ad) + history
@@ -204,6 +234,7 @@ private fun App() {
                                 Text("Anúncio criado",color=Mint,fontWeight=FontWeight.Bold)
                                 Text(ad.title,color=Ink,fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.padding(top=8.dp))
                                 Text(ad.body,color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))
+                                if(ad.priceResearch.isNotBlank()) Text(ad.priceResearch,color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
                                 Text(ad.tags,color=Violet,fontSize=11.sp,modifier=Modifier.padding(top=7.dp))
                                 OutlinedButton({copy(ad.title+"\n\n"+ad.body+"\n\n"+ad.tags)},Modifier.fillMaxWidth().padding(top=8.dp)){Text("COPIAR ANÚNCIO")}
                             }
@@ -351,7 +382,7 @@ private fun loadAds(ctx:Context):List<Ad> = try {
 
 private fun saveAds(ctx:Context,ads:List<Ad>) {
     val a=JSONArray()
-    ads.take(100).forEach { ad -> a.put(JSONObject().apply { put("title",ad.title);put("body",ad.body);put("tags",ad.tags);put("channel",ad.channel);put("date",ad.date) }) }
+    ads.take(100).forEach { ad -> a.put(JSONObject().apply { put("title",ad.title);put("body",ad.body);put("tags",ad.tags);put("channel",ad.channel);put("date",ad.date);put("priceResearch",ad.priceResearch) }) }
     ctx.getSharedPreferences("adgenius",0).edit().putString("ads",a.toString()).apply()
 }
 
