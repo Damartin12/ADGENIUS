@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
               { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
             ]
           }],
-          temperature: 0.2,
+          temperature: 0.7,
           max_completion_tokens: 500
         }),
         signal: AbortSignal.timeout(35_000),
@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
         tools: [{ type: "browser_search" }],
         tool_choice: "required",
         reasoning_effort: "low",
-        temperature: 0.2,
+        temperature: 1,
         max_completion_tokens: 4000,
         stream: false
       }),
