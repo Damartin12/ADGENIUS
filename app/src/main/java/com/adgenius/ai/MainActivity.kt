@@ -21,6 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +71,26 @@ private fun App() {
     var channel by rememberSaveable { mutableStateOf("Instagram") }
     var plan by rememberSaveable { mutableStateOf(ctx.getSharedPreferences("adgenius",0).getString("plan","Free") ?: "Free") }
     var history by remember { mutableStateOf(loadAds(ctx)) }
+    var signedIn by remember { mutableStateOf(SupabaseRepository.currentUserId(ctx) != null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            try {
+                val remote = withContext(Dispatchers.IO) { SupabaseRepository.loadAds(ctx) }
+                history = (0 until remote.length()).map { i ->
+                    val o = remote.getJSONObject(i)
+                    Ad(o.optString("title"), o.optString("body"), o.optString("tags"), o.optString("channel"), o.optString("created_at").take(16).replace("T", " "))
+                }
+                saveAds(ctx, history)
+            } catch (e: Exception) {
+                Toast.makeText(ctx, "Não foi possível sincronizar: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    if (!signedIn) {
+        AuthScreen(onAuthenticated = { signedIn = true })
+        return
+    }
     var latest by remember { mutableStateOf<Ad?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it?.toString() }
     fun copy(s:String) { clipboard.setText(AnnotatedString(s)); Toast.makeText(ctx,"Texto copiado!",Toast.LENGTH_SHORT).show() }
@@ -81,7 +105,10 @@ private fun App() {
         }) { pad ->
             when(tab) {
                 0 -> Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    Header("Estúdio de anúncios")
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Header("Estúdio de anúncios") }
+                        TextButton(onClick={ SupabaseRepository.signOut(ctx); signedIn=false }) { Text("Sair") }
+                    }
                     Spacer(Modifier.height(22.dp))
                     Text("Seu próximo anúncio começa aqui.",fontSize=27.sp,fontWeight=FontWeight.ExtraBold,color=Ink)
                     Text("Crie textos de venda para seus canais.",color=Muted,fontSize=13.sp,modifier=Modifier.padding(top=5.dp,bottom=20.dp))
@@ -124,6 +151,22 @@ private fun App() {
                         latest=ad
                         history=listOf(ad)+history
                         saveAds(ctx,history)
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val photoPath = photo?.let { SupabaseRepository.uploadPhoto(ctx, Uri.parse(it), ctx.contentResolver) }
+                                    SupabaseRepository.saveAd(ctx, product, ad.title, ad.body, ad.tags, channel, photoPath)
+                                }
+                                val remote = withContext(Dispatchers.IO) { SupabaseRepository.loadAds(ctx) }
+                                history = (0 until remote.length()).map { i ->
+                                    val o = remote.getJSONObject(i)
+                                    Ad(o.optString("title"), o.optString("body"), o.optString("tags"), o.optString("channel"), o.optString("created_at").take(16).replace("T", " "))
+                                }
+                                saveAds(ctx, history)
+                            } catch (e: Exception) {
+                                Toast.makeText(ctx, "Falha ao salvar na nuvem: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     },enabled=name.isNotBlank()||details.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
                         Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text("GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
                     }
@@ -202,6 +245,50 @@ private fun App() {
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AuthScreen(onAuthenticated: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    MaterialTheme(colorScheme=lightColorScheme(primary=Violet,secondary=Mint,background=Canvas,surface=Color.White)) {
+        Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement=Arrangement.Center) {
+            Header("Sua conta na nuvem")
+            Spacer(Modifier.height(28.dp))
+            Text(if (creating) "Crie sua conta" else "Entre no AdGenius", fontSize=27.sp, fontWeight=FontWeight.ExtraBold, color=Ink)
+            Text("Seus anúncios ficam salvos e sincronizados com segurança.", color=Muted, fontSize=13.sp, modifier=Modifier.padding(top=6.dp,bottom=20.dp))
+            OutlinedTextField(email,{email=it},Modifier.fillMaxWidth(),label={Text("E-mail")},singleLine=true,shape=RoundedCornerShape(12.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),label={Text("Senha")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),shape=RoundedCornerShape(12.dp))
+            error?.let { Text(it,color=Color(0xFFB3261E),fontSize=12.sp,modifier=Modifier.padding(top=10.dp)) }
+            Button(onClick={
+                if(email.isBlank() || password.length < 6) { error="Informe um e-mail válido e senha com pelo menos 6 caracteres."; return@Button }
+                loading=true; error=null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            if(creating) SupabaseRepository.signUp(ctx,email.trim(),password)
+                            else SupabaseRepository.signIn(ctx,email.trim(),password)
+                        }
+                        onAuthenticated()
+                    } catch(e:Exception) { error=e.message ?: "Não foi possível acessar a conta." }
+                    finally { loading=false }
+                }
+            },enabled=!loading,modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(13.dp)) {
+                Text(if(loading) "AGUARDE..." else if(creating) "CRIAR CONTA" else "ENTRAR",fontWeight=FontWeight.Bold)
+            }
+            TextButton(onClick={creating=!creating;error=null},modifier=Modifier.fillMaxWidth()) {
+                Text(if(creating) "Já tenho uma conta. Entrar" else "Ainda não tenho conta. Criar cadastro")
+            }
+            Text("A confirmação do e-mail pode ser solicitada pelo Supabase antes do primeiro acesso.",color=Muted,fontSize=11.sp,textAlign=TextAlign.Center,modifier=Modifier.padding(top=12.dp))
         }
     }
 }
