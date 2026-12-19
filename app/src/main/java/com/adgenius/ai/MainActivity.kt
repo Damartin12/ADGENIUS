@@ -410,7 +410,7 @@ private fun AdGeniusApp() {
                             TextButton(onClick = {
                                 history = emptyList()
                                 saveAds(ctx, history)
-                            }) { Text("Limpar", color = Color(0xFFB42318)) }
+                            }) { Text("Limpar deste aparelho", color = Color(0xFFB42318)) }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
