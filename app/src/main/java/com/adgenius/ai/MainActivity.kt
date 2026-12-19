@@ -162,11 +162,11 @@ private fun App() {
                                 }
                                 val body = "Conheça " + product +
                                     "! Uma ótima opção para quem busca qualidade e praticidade." +
-                                    (if (productDetails.isBlank()) "" else "\\n\\nDetalhes: " + productDetails + ".") +
-                                    "\\n\\nChame no direct e saiba mais!"
+                                    (if (productDetails.isBlank()) "" else "\n\nDetalhes: " + productDetails + ".") +
+                                    "\n\nChame no direct e saiba mais!"
                                 val tag = product.lowercase(Locale("pt","BR"))
                                     .replace(Regex("[^a-z0-9áéíóúâêôãõç ]"), "")
-                                    .trim().split(Regex("\\\\s+"))
+                                    .trim().split(Regex("\\s+"))
                                     .filter { it.length > 2 }.take(2)
                                     .joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }
                                     .ifBlank { "Oferta" }
