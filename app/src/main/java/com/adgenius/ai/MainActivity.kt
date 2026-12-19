@@ -92,6 +92,7 @@ private fun App() {
         return
     }
     var latest by remember { mutableStateOf<Ad?>(null) }
+    var isGenerating by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it?.toString() }
     fun copy(s:String) { clipboard.setText(AnnotatedString(s)); Toast.makeText(ctx,"Texto copiado!",Toast.LENGTH_SHORT).show() }
 
@@ -140,35 +141,72 @@ private fun App() {
                     Label("DETALHES EXTRAS")
                     OutlinedTextField(details,{details=it},Modifier.fillMaxWidth().padding(top=6.dp),placeholder={Text("Preço, cor, tamanho, benefícios...")},minLines=3,shape=RoundedCornerShape(12.dp))
                     Button(onClick={
-                        if (!consumeFreeQuota(ctx)) {
-                            Toast.makeText(ctx,"Limite de 3 anúncios gratuitos neste mês atingido.",Toast.LENGTH_LONG).show()
-                            return@Button
-                        }
-                        val product=name.trim().ifBlank { "Nosso produto" }
-                        val body="Conheça "+product+"! Uma ótima opção para quem busca qualidade e praticidade."+(if(details.isBlank()) "" else "\n\nDetalhes: "+details.trim()+".")+"\n\nChame no direct e saiba mais!"
-                        val tag=product.lowercase(Locale("pt","BR")).replace(Regex("[^a-z0-9áéíóúâêôãõç ]"),"").trim().split(Regex("\\s+")).filter { it.length>2 }.take(2).joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }.ifBlank { "Oferta" }
-                        val ad=Ad("✨ "+product+": confira essa novidade!",body,"#"+tag+" #Oferta #Achadinhos #CompreOnline #"+channel,channel,SimpleDateFormat("dd/MM/yyyy HH:mm",Locale("pt","BR")).format(Date()))
-                        latest=ad
-                        history=listOf(ad)+history
-                        saveAds(ctx,history)
+                        if (isGenerating) return@Button
+                        isGenerating = true
+                        val product = name.trim().ifBlank { "Nosso produto" }
+                        val productDetails = details.trim()
+                        val selectedChannel = channel
+                        val selectedPhoto = photo
                         scope.launch {
                             try {
+                                val credit = withContext(Dispatchers.IO) {
+                                    SupabaseRepository.consumeGenerationCredit(ctx, "ad")
+                                }
+                                if (!credit.allowed) {
+                                    Toast.makeText(
+                                        ctx,
+                                        "Limite mensal do plano ${credit.plan} atingido (${credit.used}/${credit.limit}).",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    return@launch
+                                }
+                                val body = "Conheça " + product +
+                                    "! Uma ótima opção para quem busca qualidade e praticidade." +
+                                    (if (productDetails.isBlank()) "" else "\n\nDetalhes: " + productDetails + ".") +
+                                    "\n\nChame no direct e saiba mais!"
+                                val tag = product.lowercase(Locale("pt","BR"))
+                                    .replace(Regex("[^a-z0-9áéíóúâêôãõç ]"), "")
+                                    .trim().split(Regex("\\s+"))
+                                    .filter { it.length > 2 }.take(2)
+                                    .joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }
+                                    .ifBlank { "Oferta" }
+                                val ad = Ad(
+                                    "✨ " + product + ": confira essa novidade!",
+                                    body,
+                                    "#" + tag + " #Oferta #Achadinhos #CompreOnline #" + selectedChannel,
+                                    selectedChannel,
+                                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date())
+                                )
+                                latest = ad
+                                history = listOf(ad) + history
+                                saveAds(ctx, history)
+
                                 withContext(Dispatchers.IO) {
-                                    val photoPath = photo?.let { SupabaseRepository.uploadPhoto(ctx, Uri.parse(it), ctx.contentResolver) }
-                                    SupabaseRepository.saveAd(ctx, product, ad.title, ad.body, ad.tags, channel, photoPath)
+                                    val photoPath = selectedPhoto?.let {
+                                        SupabaseRepository.uploadPhoto(ctx, Uri.parse(it), ctx.contentResolver)
+                                    }
+                                    SupabaseRepository.saveAd(
+                                        ctx, product, ad.title, ad.body, ad.tags, selectedChannel, photoPath
+                                    )
                                 }
                                 val remote = withContext(Dispatchers.IO) { SupabaseRepository.loadAds(ctx) }
                                 history = (0 until remote.length()).map { i ->
                                     val o = remote.getJSONObject(i)
-                                    Ad(o.optString("title"), o.optString("body"), o.optString("tags"), o.optString("channel"), o.optString("created_at").take(16).replace("T", " "))
+                                    Ad(
+                                        o.optString("title"), o.optString("body"), o.optString("tags"),
+                                        o.optString("channel"),
+                                        o.optString("created_at").take(16).replace("T", " ")
+                                    )
                                 }
                                 saveAds(ctx, history)
                             } catch (e: Exception) {
-                                Toast.makeText(ctx, "Falha ao salvar na nuvem: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, "Não foi possível gerar/salvar: ${e.message}", Toast.LENGTH_LONG).show()
+                            } finally {
+                                isGenerating = false
                             }
                         }
-                    },enabled=name.isNotBlank()||details.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text("GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
+                    },enabled=(name.isNotBlank()||details.isNotBlank()) && !isGenerating,modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text(if(isGenerating) "GERANDO..." else "GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
                     }
                     Text("Esta versão gera textos com os dados digitados. Análise da foto e IA online dependem de integração externa.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=8.dp))
                     latest?.let { ad ->
@@ -218,30 +256,45 @@ private fun App() {
                     Text("Escolha seu ritmo.",fontSize=27.sp,fontWeight=FontWeight.ExtraBold,color=Ink)
                     Text("Comece grátis e aumente seus limites quando precisar.",fontSize=12.sp,color=Muted,modifier=Modifier.padding(top=6.dp,bottom=16.dp))
                     val tiers=listOf(
-                        Triple("Free","R$ 0","3 anúncios/mês • 0 vídeos"),
+                        Triple("Free","Grátis","3 anúncios/mês • 0 vídeos"),
                         Triple("Pro","R$ 29,90/mês","100 anúncios/mês • 5 vídeos/mês"),
-                        Triple("Premium","R$ 79,90/mês","Limite ampliado • 20 vídeos/mês")
+                        Triple("Business","R$ 49,90/mês","300 anúncios/mês • 12 vídeos/mês"),
+                        Triple("Premium","R$ 79,90/mês","600 anúncios/mês • 20 vídeos/mês")
                     )
                     tiers.forEachIndexed { index,t ->
-                        Card(colors=CardDefaults.cardColors(containerColor=if(index==2)Color(0xFF171D35) else Color.White),shape=RoundedCornerShape(17.dp)) {
+                        val dark = index == 3
+                        Card(colors=CardDefaults.cardColors(containerColor=if(dark)Color(0xFF171D35) else Color.White),shape=RoundedCornerShape(17.dp)) {
                             Column(Modifier.padding(16.dp)) {
-                                Text(t.first,color=if(index==2)Color.White else Ink,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
-                                Text(t.second,color=if(index==2)Color.White else Violet,fontSize=22.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.padding(top=4.dp))
+                                Text(t.first,color=if(dark)Color.White else Ink,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                                Text(t.second,color=if(dark)Color.White else Violet,fontSize=22.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.padding(top=4.dp))
+                                Text(t.third,color=if(dark)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp))
                                 val features=when(index) {
-                                    0 -> listOf("Criação básica de anúncios","Histórico no aparelho","4 canais de publicação")
-                                    1 -> listOf("Tudo do Free","5 créditos de vídeo por mês","Modelos avançados")
-                                    else -> listOf("Tudo do Pro","20 créditos de vídeo por mês","Mais opções de campanhas","Maior limite mensal")
+                                    0 -> listOf("Criação básica de anúncios","Histórico sincronizado","4 canais de publicação")
+                                    1 -> listOf("Modelos avançados","5 créditos de vídeo por mês")
+                                    2 -> listOf("Mais campanhas","12 créditos de vídeo por mês","Histórico na nuvem")
+                                    else -> listOf("Maior limite mensal","20 créditos de vídeo por mês","Todos os recursos disponíveis")
                                 }
-                                features.forEach { Text("✓  "+it,color=if(index==2)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp)) }
-                                Button(onClick={plan=t.first;ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()},modifier=Modifier.fillMaxWidth().padding(top=12.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=if(plan==t.first)Mint else if(index==2)Violet else Ink)) {
-                                    Text(if(plan==t.first)"PLANO SELECIONADO" else if(index==0)"USAR GRATUITAMENTE" else "ESCOLHER "+t.first,fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                features.forEach { Text("✓  "+it,color=if(dark)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp)) }
+                                Button(
+                                    onClick={
+                                        if(index==0) {
+                                            plan="Free"
+                                            ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()
+                                        }
+                                    },
+                                    enabled=index==0,
+                                    modifier=Modifier.fillMaxWidth().padding(top=12.dp),
+                                    shape=RoundedCornerShape(11.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=if(dark)Violet else Ink)
+                                ) {
+                                    Text(if(index==0) "PLANO GRATUITO" else "ASSINATURA EM BREVE",fontWeight=FontWeight.Bold,fontSize=10.sp)
                                 }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
                     }
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF5E4)),shape=RoundedCornerShape(13.dp)) {
-                        Text("A seleção é apenas demonstrativa: não cobra nem libera créditos pagos. Para ativar assinaturas, falta configurar Google Play Billing. A geração de vídeos exige um provedor de vídeo e backend seguro.",Modifier.padding(12.dp),color=Color(0xFF76551D),fontSize=10.sp,lineHeight=15.sp)
+                        Text("Os planos pagos já estão cadastrados no backend, mas a cobrança ainda não está ativada. Não selecione um plano pago até integrar e validar o Google Play Billing. A geração de vídeos também depende de um provedor externo de vídeo e processamento seguro no servidor.",Modifier.padding(12.dp),color=Color(0xFF76551D),fontSize=10.sp,lineHeight=15.sp)
                     }
                 }
             }
