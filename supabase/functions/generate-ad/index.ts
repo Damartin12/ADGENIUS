@@ -90,7 +90,8 @@ Deno.serve(async (req: Request) => {
         headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
-          tools: [{ googleSearch: {} }],\n          generationConfig: { responseMimeType: "application/json", temperature: 0.65, maxOutputTokens: 1800 },
+          tools: [{ googleSearch: {} }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.65, maxOutputTokens: 1800 },
         }),
         signal: AbortSignal.timeout(55_000),
       },
