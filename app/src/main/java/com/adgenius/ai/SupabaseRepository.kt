@@ -2,6 +2,7 @@ package com.adgenius.ai
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -68,7 +69,7 @@ object SupabaseRepository {
             val json = JSONObject(text)
             json.optString("msg").ifBlank {
                 json.optString("message").ifBlank {
-                    json.optString("error_description").ifBlank { text }
+                    json.optString("error_description").ifBlank { json.optString("error").ifBlank { text } }
                 }
             }
         } catch (_: Exception) {
@@ -236,6 +237,45 @@ object SupabaseRepository {
             used = result.optInt("used"),
             limit = result.optInt("limit"),
             remaining = result.optInt("remaining")
+        )
+    }
+
+    fun generateAd(
+        context: Context,
+        product: String,
+        details: String,
+        channel: String,
+        imageUri: Uri?,
+        resolver: android.content.ContentResolver
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("productName", product)
+            .put("details", details)
+            .put("channel", channel)
+
+        if (imageUri != null) {
+            val mime = resolver.getType(imageUri)?.lowercase()
+            if (mime !in setOf("image/jpeg", "image/png", "image/webp")) {
+                throw IllegalArgumentException("Formato não suportado. Use JPG, PNG ou WEBP.")
+            }
+            val bytes = resolver.openInputStream(imageUri)?.use { input ->
+                val data = input.readBytes()
+                if (data.isEmpty() || data.size > 3 * 1024 * 1024) {
+                    throw IllegalArgumentException("Para a análise por IA, use uma foto de até 3 MB.")
+                }
+                data
+            } ?: throw IllegalStateException("Não foi possível ler a foto.")
+            payload.put("imageBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            payload.put("mimeType", mime)
+        }
+
+        return JSONObject(
+            request(
+                "/functions/v1/generate-ad",
+                "POST",
+                context,
+                payload.toString()
+            )
         )
     }
 
