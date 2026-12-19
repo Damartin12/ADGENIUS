@@ -35,8 +35,8 @@ Deno.serve(async (req: Request) => {
     const { data: authData, error: authError } = await supabase.auth.getUser(token);
     if (authError || !authData.user) return json({ error: "Sessão inválida. Entre novamente." }, 401);
 
-    const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!geminiKey) return json({ error: "A IA ainda não foi configurada. Adicione GEMINI_API_KEY nos Secrets do Supabase." }, 503);
+    const groqKey = Deno.env.get("GROQ_API_KEY");
+    if (!groqKey) return json({ error: "A IA ainda não foi configurada. Adicione GROQ_API_KEY nos Secrets do Supabase." }, 503);
 
     const body = await req.json();
     const productName = String(body.productName ?? "").trim().slice(0, 120);
@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
     const tone = String(body.tone ?? "Persuasivo").trim().slice(0, 40);
     const prompt = [
       "Você é um estrategista de e-commerce brasileiro, pesquisador de mercado e redator publicitário sênior.",
-      "Antes de escrever, pesquise na Pesquisa Google o produto exato e compare preços atuais em lojas e marketplaces brasileiros confiáveis. Priorize produtos equivalentes, mesma marca/modelo e especificações; descarte acessórios e resultados claramente diferentes.",
+      "Antes de escrever, use a pesquisa na web da Groq para pesquisar o produto exato e comparar preços atuais em lojas e marketplaces brasileiros confiáveis. Priorize produtos equivalentes, mesma marca/modelo e especificações; descarte acessórios e resultados claramente diferentes.",
       "Não invente preços. Se não encontrar comparáveis confiáveis, retorne found=false e explique a limitação. Diferencie preço anunciado, frete e promoções quando possível. Não trate preço antigo ou indisponível como atual.",
       "Analise a foto quando houver. Use somente características visíveis ou informadas; não invente marca, material, garantia, estoque, resultados ou benefícios.",
       "Crie uma peça publicitária completa, natural e específica para o canal. Tom solicitado: " + tone + ". Escreva em português brasileiro, com gancho forte, benefício concreto, prova/argumento sem exageros e CTA claro. Evite promessas absolutas, falsa escassez e preços não confirmados.",
@@ -80,37 +80,85 @@ Deno.serve(async (req: Request) => {
       `Tom: ${tone}`,
       "Se o nome do produto for genérico, use os detalhes e a imagem para identificar corretamente. Se ainda houver ambiguidade, informe que o resultado é aproximado."
     ].join("\n");
-    const parts: Array<Record<string, unknown>> = [{ text: prompt }];
-    if (imageBase64) parts.push({ inlineData: { mimeType, data: imageBase64 } });
-
-    const geminiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-      {
+    let imageDescription = "";
+    if (imageBase64) {
+      const visionResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
         body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          tools: [{ googleSearch: {} }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.65, maxOutputTokens: 1800 },
+          model: "qwen/qwen3.8-27b",
+          messages: [{
+            role: "user",
+            content: [
+              { type: "text", text: "Descreva objetivamente o produto visível nesta imagem para ajudar a criar um anúncio. Informe apenas características visualmente confirmáveis. Não invente marca, material, modelo ou benefícios." },
+              { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
+            ]
+          }],
+          temperature: 0.2,
+          max_completion_tokens: 500
         }),
-        signal: AbortSignal.timeout(55_000),
-      },
-    );
-
-    if (!geminiResponse.ok) {
-      const errorText = await geminiResponse.text();
-      console.error("Gemini API error:", geminiResponse.status, errorText.slice(0, 500));
-      return json({ error: geminiResponse.status === 429
-        ? "A cota gratuita da IA foi atingida. Aguarde um pouco e tente novamente."
-        : "A IA não conseguiu gerar o anúncio agora. Tente novamente." }, 502);
+        signal: AbortSignal.timeout(35_000),
+      });
+      if (!visionResponse.ok) {
+        const safeStatus = visionResponse.status;
+        console.error("Groq vision API error:", safeStatus);
+        return json({ error: safeStatus === 429 ? "A cota da Groq foi atingida. Aguarde e tente novamente." : "Não foi possível analisar a foto do produto. Tente novamente." }, 502);
+      }
+      const visionResult = await visionResponse.json();
+      imageDescription = String(visionResult?.choices?.[0]?.message?.content ?? "").slice(0, 1800);
+      if (!imageDescription) return json({ error: "A IA não conseguiu identificar o produto na foto." }, 502);
     }
 
-    const result = await geminiResponse.json();
-    const generatedText = result?.candidates?.[0]?.content?.parts
-      ?.map((part: { text?: string }) => part.text ?? "").join("").trim();
-    if (!generatedText) return json({ error: "A IA retornou uma resposta vazia. Tente novamente." }, 502);
+    const finalPrompt = [
+      prompt,
+      imageDescription ? `Descrição visual confirmada pela análise da foto: ${imageDescription}` : "",
+      "Pesquise na web antes de responder. Retorne SOMENTE um objeto JSON válido, sem markdown, sem bloco de código e sem texto antes ou depois. Não inclua URLs inventadas. Para sources, use apenas URLs que apareçam explicitamente nos resultados da pesquisa; se não houver URL verificável, use array vazio.",
+      "O JSON deve conter exatamente as chaves: title, subtitle, body, benefits (array de 3 itens), cta, caption, tags, priceResearch.",
+      "priceResearch deve conter found (boolean), currency (BRL), lowPrice, highPrice, averagePrice, suggestedPrice (strings em R$ 0,00 ou vazio), confidence (Alta/Média/Baixa), summary (resumo e data de referência) e sources (array de objetos {title,url})."
+    ].filter(Boolean).join("\\n");
 
-    const ad = JSON.parse(generatedText);
+    const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        messages: [
+          { role: "system", content: "Você é um redator publicitário brasileiro e pesquisador de mercado. Use a pesquisa web para validar preços. Nunca invente fatos ou fontes. Responda somente com JSON válido." },
+          { role: "user", content: finalPrompt }
+        ],
+        tools: [{ type: "browser_search" }],
+        tool_choice: "required",
+        reasoning_effort: "low",
+        temperature: 0.2,
+        max_completion_tokens: 4000,
+        stream: false
+      }),
+      signal: AbortSignal.timeout(55_000),
+    });
+
+    if (!groqResponse.ok) {
+      const safeStatus = groqResponse.status;
+      console.error("Groq API error:", safeStatus);
+      return json({ error: safeStatus === 429 ? "A cota da Groq foi atingida. Aguarde um pouco e tente novamente." : "A Groq não conseguiu gerar o anúncio agora. Verifique a chave e tente novamente." }, 502);
+    }
+
+    const groqResult = await groqResponse.json();
+    const rawText = String(groqResult?.choices?.[0]?.message?.content ?? "").trim();
+    if (!rawText) return json({ error: "A Groq retornou uma resposta vazia. Tente novamente." }, 502);
+    const jsonStart = rawText.indexOf("{");
+    const jsonEnd = rawText.lastIndexOf("}");
+    if (jsonStart < 0 || jsonEnd <= jsonStart) {
+      console.error("Groq returned non-JSON output");
+      return json({ error: "A IA retornou um formato inválido. Tente novamente." }, 502);
+    }
+    const generatedText = rawText.slice(jsonStart, jsonEnd + 1);
+    let ad: Record<string, unknown>;
+    try {
+      ad = JSON.parse(generatedText);
+    } catch {
+      console.error("Groq returned invalid JSON");
+      return json({ error: "A IA retornou um anúncio em formato inválido. Tente novamente." }, 502);
+    }
     const title = String(ad.title ?? "").trim().slice(0, 160);
     const subtitle = String(ad.subtitle ?? "").trim().slice(0, 220);
     const text = String(ad.body ?? "").trim().slice(0, 3000);
@@ -119,29 +167,27 @@ Deno.serve(async (req: Request) => {
     const caption = String(ad.caption ?? "").trim().slice(0, 600);
     const tags = String(ad.tags ?? "").trim().slice(0, 500);
     const research = ad.priceResearch && typeof ad.priceResearch === "object" ? ad.priceResearch : {};
-    const grounding = result?.candidates?.[0]?.groundingMetadata ?? result?.candidates?.[0]?.grounding_metadata ?? {};
-    const groundedSources = Array.isArray(grounding.groundingChunks)
-      ? grounding.groundingChunks.map((chunk: any) => chunk.web).filter((web: any) => web?.uri).map((web: any) => ({
-          title: String(web.title ?? web.uri).slice(0, 180),
-          url: String(web.uri).slice(0, 1000),
-        })).slice(0, 8)
-      : [];
-    // Only trust URLs returned by Gemini's actual grounding metadata, not URLs invented in generated text.
-    const sources = groundedSources;
-    const searchQueries = Array.isArray(grounding.webSearchQueries)
-      ? grounding.webSearchQueries.map((q: unknown) => String(q).slice(0, 180)).slice(0, 5)
-      : [];
+    // Groq browser_search results are summarized by the model; validate every returned URL before exposing it.
+    const candidateSources = Array.isArray(research.sources) ? research.sources : [];
+    const sources = candidateSources.map((source: any) => {
+      try {
+        const url = new URL(String(source.url ?? ""));
+        if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+        return { title: String(source.title ?? url.hostname).slice(0, 180), url: url.toString().slice(0, 1000) };
+      } catch { return null; }
+    }).filter(Boolean).slice(0, 8);
+    const searchQueries: string[] = [];
     if (!title || !text || !tags) return json({ error: "A IA retornou um anúncio incompleto. Tente novamente." }, 502);
 
     return json({
       title, subtitle, body: text, benefits, cta, caption, tags,
       priceResearch: {
-        found: Boolean(research.found && groundedSources.length > 0),
+        found: Boolean(research.found && sources.length > 0),
         currency: "BRL",
-        lowPrice: groundedSources.length ? String(research.lowPrice ?? "").slice(0, 40) : "",
-        highPrice: groundedSources.length ? String(research.highPrice ?? "").slice(0, 40) : "",
-        averagePrice: groundedSources.length ? String(research.averagePrice ?? "").slice(0, 40) : "",
-        suggestedPrice: groundedSources.length ? String(research.suggestedPrice ?? "").slice(0, 40) : "",
+        lowPrice: sources.length ? String(research.lowPrice ?? "").slice(0, 40) : "",
+        highPrice: sources.length ? String(research.highPrice ?? "").slice(0, 40) : "",
+        averagePrice: sources.length ? String(research.averagePrice ?? "").slice(0, 40) : "",
+        suggestedPrice: sources.length ? String(research.suggestedPrice ?? "").slice(0, 40) : "",
         confidence: String(research.confidence ?? "Baixa").slice(0, 20),
         summary: String(research.summary ?? "Não foi possível confirmar preços comparáveis.").slice(0, 600),
         sources,
