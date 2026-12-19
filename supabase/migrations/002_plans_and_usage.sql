@@ -80,6 +80,19 @@ create trigger on_auth_user_created_adgenius
 after insert on auth.users
 for each row execute procedure public.handle_new_adgenius_user();
 
+create or replace function public.is_adgenius_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.profiles
+    where user_id = auth.uid() and role = 'admin'
+  );
+$;
+
 alter table public.subscription_plans enable row level security;
 alter table public.profiles enable row level security;
 alter table public.user_subscriptions enable row level security;
@@ -98,10 +111,7 @@ create policy "Users can read own profile"
 drop policy if exists "Admins can read all profiles" on public.profiles;
 create policy "Admins can read all profiles"
   on public.profiles for select to authenticated
-  using (exists (
-    select 1 from public.profiles p
-    where p.user_id = auth.uid() and p.role = 'admin'
-  ));
+  using (public.is_adgenius_admin());
 
 drop policy if exists "Users can read own subscription" on public.user_subscriptions;
 create policy "Users can read own subscription"
@@ -111,14 +121,8 @@ create policy "Users can read own subscription"
 drop policy if exists "Admins can manage subscriptions" on public.user_subscriptions;
 create policy "Admins can manage subscriptions"
   on public.user_subscriptions for all to authenticated
-  using (exists (
-    select 1 from public.profiles p
-    where p.user_id = auth.uid() and p.role = 'admin'
-  ))
-  with check (exists (
-    select 1 from public.profiles p
-    where p.user_id = auth.uid() and p.role = 'admin'
-  ));
+  using (public.is_adgenius_admin())
+  with check (public.is_adgenius_admin());
 
 drop policy if exists "Users can read own usage" on public.generation_usage;
 create policy "Users can read own usage"
