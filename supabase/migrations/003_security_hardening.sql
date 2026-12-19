@@ -51,3 +51,5 @@ create policy "Users can record own generation usage"
   );
 
 grant insert on public.generation_usage to authenticated;
+
+grant usage, select on sequence public.generation_usage_id_seq to authenticated;
