@@ -256,30 +256,45 @@ private fun App() {
                     Text("Escolha seu ritmo.",fontSize=27.sp,fontWeight=FontWeight.ExtraBold,color=Ink)
                     Text("Comece grátis e aumente seus limites quando precisar.",fontSize=12.sp,color=Muted,modifier=Modifier.padding(top=6.dp,bottom=16.dp))
                     val tiers=listOf(
-                        Triple("Free","R$ 0","3 anúncios/mês • 0 vídeos"),
+                        Triple("Free","Grátis","3 anúncios/mês • 0 vídeos"),
                         Triple("Pro","R$ 29,90/mês","100 anúncios/mês • 5 vídeos/mês"),
-                        Triple("Premium","R$ 79,90/mês","Limite ampliado • 20 vídeos/mês")
+                        Triple("Business","R$ 49,90/mês","300 anúncios/mês • 12 vídeos/mês"),
+                        Triple("Premium","R$ 79,90/mês","600 anúncios/mês • 20 vídeos/mês")
                     )
                     tiers.forEachIndexed { index,t ->
-                        Card(colors=CardDefaults.cardColors(containerColor=if(index==2)Color(0xFF171D35) else Color.White),shape=RoundedCornerShape(17.dp)) {
+                        val dark = index == 3
+                        Card(colors=CardDefaults.cardColors(containerColor=if(dark)Color(0xFF171D35) else Color.White),shape=RoundedCornerShape(17.dp)) {
                             Column(Modifier.padding(16.dp)) {
-                                Text(t.first,color=if(index==2)Color.White else Ink,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
-                                Text(t.second,color=if(index==2)Color.White else Violet,fontSize=22.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.padding(top=4.dp))
+                                Text(t.first,color=if(dark)Color.White else Ink,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                                Text(t.second,color=if(dark)Color.White else Violet,fontSize=22.sp,fontWeight=FontWeight.ExtraBold,modifier=Modifier.padding(top=4.dp))
+                                Text(t.third,color=if(dark)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp))
                                 val features=when(index) {
-                                    0 -> listOf("Criação básica de anúncios","Histórico no aparelho","4 canais de publicação")
-                                    1 -> listOf("Tudo do Free","5 créditos de vídeo por mês","Modelos avançados")
-                                    else -> listOf("Tudo do Pro","20 créditos de vídeo por mês","Mais opções de campanhas","Maior limite mensal")
+                                    0 -> listOf("Criação básica de anúncios","Histórico sincronizado","4 canais de publicação")
+                                    1 -> listOf("Modelos avançados","5 créditos de vídeo por mês")
+                                    2 -> listOf("Mais campanhas","12 créditos de vídeo por mês","Histórico na nuvem")
+                                    else -> listOf("Maior limite mensal","20 créditos de vídeo por mês","Todos os recursos disponíveis")
                                 }
-                                features.forEach { Text("✓  "+it,color=if(index==2)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp)) }
-                                Button(onClick={plan=t.first;ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()},modifier=Modifier.fillMaxWidth().padding(top=12.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=if(plan==t.first)Mint else if(index==2)Violet else Ink)) {
-                                    Text(if(plan==t.first)"PLANO SELECIONADO" else if(index==0)"USAR GRATUITAMENTE" else "ESCOLHER "+t.first,fontWeight=FontWeight.Bold,fontSize=10.sp)
+                                features.forEach { Text("✓  "+it,color=if(dark)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp)) }
+                                Button(
+                                    onClick={
+                                        if(index==0) {
+                                            plan="Free"
+                                            ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()
+                                        }
+                                    },
+                                    enabled=index==0,
+                                    modifier=Modifier.fillMaxWidth().padding(top=12.dp),
+                                    shape=RoundedCornerShape(11.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=if(dark)Violet else Ink)
+                                ) {
+                                    Text(if(index==0) "PLANO GRATUITO" else "ASSINATURA EM BREVE",fontWeight=FontWeight.Bold,fontSize=10.sp)
                                 }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
                     }
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF5E4)),shape=RoundedCornerShape(13.dp)) {
-                        Text("A seleção é apenas demonstrativa: não cobra nem libera créditos pagos. Para ativar assinaturas, falta configurar Google Play Billing. A geração de vídeos exige um provedor de vídeo e backend seguro.",Modifier.padding(12.dp),color=Color(0xFF76551D),fontSize=10.sp,lineHeight=15.sp)
+                        Text("Os planos pagos já estão cadastrados no backend, mas a cobrança ainda não está ativada. Não selecione um plano pago até integrar e validar o Google Play Billing. A geração de vídeos também depende de um provedor externo de vídeo e processamento seguro no servidor.",Modifier.padding(12.dp),color=Color(0xFF76551D),fontSize=10.sp,lineHeight=15.sp)
                     }
                 }
             }
