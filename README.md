@@ -1,19 +1,25 @@
 # AdGenius AI
 
-Aplicativo Android nativo para criar anúncios de produtos com apoio de IA.
+Aplicativo Android nativo em Kotlin + Jetpack Compose para preparar textos de anúncios de produtos.
 
-## Estado atual
-Esta primeira versão contém a interface Android em Kotlin + Jetpack Compose, seleção de foto, escolha de canal e campo de detalhes. A geração real por IA, pesquisa de preços, autenticação, histórico em nuvem e pagamentos ainda precisam ser integrados.
+## Versão 1.1.0
+- Navegação funcional entre Criar, Anúncios e Planos.
+- Seleção de imagem do produto.
+- Geração local de título, descrição e hashtags com base nas informações digitadas.
+- Histórico de até 100 anúncios salvo localmente no aparelho.
+- Limite de 3 gerações gratuitas por mês, controlado localmente.
+- Tela de planos Free, Pro (R$ 29,90/mês) e Premium (R$ 79,90/mês).
+
+## Limitações que ainda exigem integração
+- A geração atual é baseada em modelos locais de texto, não em IA generativa nem análise visual da foto.
+- A seleção de plano é apenas demonstrativa. Não há cobrança, autenticação de assinante nem liberação de créditos pagos.
+- Os créditos de vídeo são a oferta planejada dos planos; geração de vídeo ainda exige provedor externo, backend e controle de uso.
+- Pesquisa automática de preços e sincronização de histórico na nuvem ainda não estão conectadas.
 
 ## Compilar APK
-O GitHub Actions compila automaticamente um APK de depuração em cada envio para a branch main. Também é possível iniciar manualmente em Actions > Build AdGenius AI APK > Run workflow.
+O GitHub Actions compila automaticamente um APK de depuração em cada envio para a branch main. O artefato chama-se AdGeniusAI-APK.
 
-O APK fica disponível nos artefatos da execução com o nome AdGeniusAI-APK.
-
-## Requisitos
-- JDK 17
-- Android SDK 35
-- Gradle 8.9
+Requisitos: JDK 17, Android SDK 35 e Gradle 8.9.
 
 ## Segurança
-Não coloque chaves privadas de IA ou credenciais administrativas no aplicativo. Integrações futuras devem passar por backend seguro. Preços devem apresentar fonte e data; sem evidência, não inventar valores.
+Não inserir chaves privadas de IA, vídeo ou credenciais administrativas no APK. Integrações futuras devem usar backend seguro. Nunca inventar preços de mercado; resultados de pesquisa devem mostrar fonte e data.
