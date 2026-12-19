@@ -180,23 +180,23 @@ private fun App() {
                                     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date()),
                                     generated.optJSONObject("priceResearch")?.let { p ->
                                         buildString {
-                                            append("PESQUISA DE PREÇOS\\n")
+                                            append("PESQUISA DE PREÇOS\n")
                                             if (p.optBoolean("found")) {
-                                                if (p.optString("lowPrice").isNotBlank() || p.optString("highPrice").isNotBlank()) append("Faixa encontrada: ${p.optString("lowPrice")} – ${p.optString("highPrice")}\\n")
-                                                if (p.optString("averagePrice").isNotBlank()) append("Média observada: ${p.optString("averagePrice")}\\n")
-                                                if (p.optString("suggestedPrice").isNotBlank()) append("Preço sugerido: ${p.optString("suggestedPrice")}\\n")
-                                                append("Confiança: ${p.optString("confidence")}\\n")
-                                            } else append("Não foram encontrados preços comparáveis confiáveis.\\n")
+                                                if (p.optString("lowPrice").isNotBlank() || p.optString("highPrice").isNotBlank()) append("Faixa encontrada: ${p.optString("lowPrice")} – ${p.optString("highPrice")}\n")
+                                                if (p.optString("averagePrice").isNotBlank()) append("Média observada: ${p.optString("averagePrice")}\n")
+                                                if (p.optString("suggestedPrice").isNotBlank()) append("Preço sugerido: ${p.optString("suggestedPrice")}\n")
+                                                append("Confiança: ${p.optString("confidence")}\n")
+                                            } else append("Não foram encontrados preços comparáveis confiáveis.\n")
                                             append(p.optString("summary"))
                                             val queries = generated.optJSONArray("searchQueries")
                                             if (queries != null && queries.length() > 0) {
-                                                append("\\nPesquisas realizadas:")
-                                                for (q in 0 until queries.length()) append("\\n• ${queries.optString(q)}")
+                                                append("\nPesquisas realizadas:")
+                                                for (q in 0 until queries.length()) append("\n• ${queries.optString(q)}")
                                             }
                                             val sources = p.optJSONArray("sources")
                                             if (sources != null) for (i in 0 until sources.length()) {
                                                 val s = sources.optJSONObject(i) ?: continue
-                                                append("\\nFonte: ${s.optString("title")} ${s.optString("url")}")
+                                                append("\nFonte: ${s.optString("title")} ${s.optString("url")}")
                                             }
                                         }
                                     } ?: "Pesquisa de preços indisponível."
