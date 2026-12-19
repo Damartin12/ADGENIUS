@@ -124,7 +124,7 @@ private fun App() {
                         latest=ad
                         history=listOf(ad)+history
                         saveAds(ctx,history)
-                    },enabled=name.isNotBlank()||details.isNotBlank(),Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
+                    },enabled=name.isNotBlank()||details.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
                         Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text("GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
                     }
                     Text("Esta versão gera textos com os dados digitados. Análise da foto e IA online dependem de integração externa.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=8.dp))
@@ -190,7 +190,7 @@ private fun App() {
                                     else -> listOf("Tudo do Pro","20 créditos de vídeo por mês","Mais opções de campanhas","Maior limite mensal")
                                 }
                                 features.forEach { Text("✓  "+it,color=if(index==2)Color(0xFFD9DEEC) else Muted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp)) }
-                                Button(onClick={plan=t.first;ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()},Modifier.fillMaxWidth().padding(top=12.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=if(plan==t.first)Mint else if(index==2)Violet else Ink)) {
+                                Button(onClick={plan=t.first;ctx.getSharedPreferences("adgenius",0).edit().putString("plan",plan).apply()},modifier=Modifier.fillMaxWidth().padding(top=12.dp),shape=RoundedCornerShape(11.dp),colors=ButtonDefaults.buttonColors(containerColor=if(plan==t.first)Mint else if(index==2)Violet else Ink)) {
                                     Text(if(plan==t.first)"PLANO SELECIONADO" else if(index==0)"USAR GRATUITAMENTE" else "ESCOLHER "+t.first,fontWeight=FontWeight.Bold,fontSize=10.sp)
                                 }
                             }
