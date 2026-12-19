@@ -486,8 +486,7 @@ private fun HeroBanner() {
                 Icon(Icons.Rounded.Bolt, null, tint = Amber, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.height(17.dp))
-            Text("Ideias que viram
-anúncios melhores.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Ideias que viram\nanúncios melhores.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
             Text("Sua central inteligente de criação e pesquisa.", color = Color.White.copy(alpha = .85f), fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
             Spacer(Modifier.height(15.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
