@@ -158,6 +158,7 @@ private fun App() {
                         val product = name.trim().ifBlank { "Nosso produto" }
                         val productDetails = details.trim()
                         val selectedChannel = channel
+                        val selectedTone = tone
                         val selectedPhoto = photo
                         scope.launch {
                             try {
@@ -167,14 +168,24 @@ private fun App() {
                                         product,
                                         productDetails,
                                         selectedChannel,
-                                        tone,
+                                        selectedTone,
                                         selectedPhoto?.let { Uri.parse(it) },
                                         ctx.contentResolver
                                     )
                                 }
                                 val ad = Ad(
                                     generated.optString("title"),
-                                    generated.optString("body"),
+                                    buildString {
+                                        if (generated.optString("subtitle").isNotBlank()) append(generated.optString("subtitle") + "\n\n")
+                                        append(generated.optString("body"))
+                                        val benefits = generated.optJSONArray("benefits")
+                                        if (benefits != null && benefits.length() > 0) {
+                                            append("\n\nDESTAQUES")
+                                            for (i in 0 until benefits.length()) append("\n• " + benefits.optString(i))
+                                        }
+                                        if (generated.optString("cta").isNotBlank()) append("\n\nCHAMADA PARA AÇÃO\n" + generated.optString("cta"))
+                                        if (generated.optString("caption").isNotBlank()) append("\n\nLEGENDA\n" + generated.optString("caption"))
+                                    },
                                     generated.optString("tags"),
                                     selectedChannel,
                                     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date()),
