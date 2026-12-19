@@ -188,6 +188,11 @@ private fun App() {
                                                 append("Confiança: ${p.optString("confidence")}\\n")
                                             } else append("Não foram encontrados preços comparáveis confiáveis.\\n")
                                             append(p.optString("summary"))
+                                            val queries = generated.optJSONArray("searchQueries")
+                                            if (queries != null && queries.length() > 0) {
+                                                append("\\nPesquisas realizadas:")
+                                                for (q in 0 until queries.length()) append("\\n• ${queries.optString(q)}")
+                                            }
                                             val sources = p.optJSONArray("sources")
                                             if (sources != null) for (i in 0 until sources.length()) {
                                                 val s = sources.optJSONObject(i) ?: continue
