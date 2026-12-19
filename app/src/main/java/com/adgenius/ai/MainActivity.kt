@@ -149,31 +149,20 @@ private fun App() {
                         val selectedPhoto = photo
                         scope.launch {
                             try {
-                                val credit = withContext(Dispatchers.IO) {
-                                    SupabaseRepository.consumeGenerationCredit(ctx, "ad")
-                                }
-                                if (!credit.allowed) {
-                                    Toast.makeText(
+                                val generated = withContext(Dispatchers.IO) {
+                                    SupabaseRepository.generateAd(
                                         ctx,
-                                        "Limite mensal do plano ${credit.plan} atingido (${credit.used}/${credit.limit}).",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    return@launch
+                                        product,
+                                        productDetails,
+                                        selectedChannel,
+                                        selectedPhoto?.let { Uri.parse(it) },
+                                        ctx.contentResolver
+                                    )
                                 }
-                                val body = "Conheça " + product +
-                                    "! Uma ótima opção para quem busca qualidade e praticidade." +
-                                    (if (productDetails.isBlank()) "" else "\n\nDetalhes: " + productDetails + ".") +
-                                    "\n\nChame no direct e saiba mais!"
-                                val tag = product.lowercase(Locale("pt","BR"))
-                                    .replace(Regex("[^a-z0-9áéíóúâêôãõç ]"), "")
-                                    .trim().split(Regex("\\s+"))
-                                    .filter { it.length > 2 }.take(2)
-                                    .joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }
-                                    .ifBlank { "Oferta" }
                                 val ad = Ad(
-                                    "✨ " + product + ": confira essa novidade!",
-                                    body,
-                                    "#" + tag + " #Oferta #Achadinhos #CompreOnline #" + selectedChannel,
+                                    generated.optString("title"),
+                                    generated.optString("body"),
+                                    generated.optString("tags"),
                                     selectedChannel,
                                     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date())
                                 )
@@ -208,7 +197,7 @@ private fun App() {
                     },enabled=(name.isNotBlank()||details.isNotBlank()) && !isGenerating,modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
                         Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text(if(isGenerating) "GERANDO..." else "GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
                     }
-                    Text("Esta versão gera textos com os dados digitados. Análise da foto e IA online dependem de integração externa.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=8.dp))
+                    Text("Anúncios criados com IA Gemini. A foto do produto pode ser analisada para deixar o texto mais específico.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=8.dp))
                     latest?.let { ad ->
                         Card(Modifier.padding(top=18.dp),colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
                             Column(Modifier.padding(15.dp)) {
