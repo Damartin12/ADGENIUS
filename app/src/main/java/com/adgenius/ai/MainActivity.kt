@@ -163,7 +163,7 @@ private fun App() {
                                     Row { Text(ad.channel,color=Violet,fontSize=10.sp,fontWeight=FontWeight.Bold); Spacer(Modifier.weight(1f)); Text(ad.date,color=Muted,fontSize=10.sp) }
                                     Text(ad.title,color=Ink,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=7.dp))
                                     Text(ad.body,color=Muted,fontSize=12.sp,maxLines=3,modifier=Modifier.padding(top=5.dp))
-                                    TextButton(onClick={copy(ad.title+"\n\n"+ad.body+"\n\n"+ad.tags}){Text("Copiar anúncio")}
+                                    TextButton(onClick={copy(ad.title+"\n\n"+ad.body+"\n\n"+ad.tags)}){Text("Copiar anúncio")}
                                 }
                             }
                         }
