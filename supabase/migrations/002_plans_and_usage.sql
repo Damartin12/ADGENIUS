@@ -86,12 +86,12 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $admin$
   select exists (
     select 1 from public.profiles
     where user_id = auth.uid() and role = 'admin'
   );
-$;
+$admin$;
 
 alter table public.subscription_plans enable row level security;
 alter table public.profiles enable row level security;
