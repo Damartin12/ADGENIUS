@@ -113,6 +113,10 @@ private fun App() {
                     Label("DETALHES EXTRAS")
                     OutlinedTextField(details,{details=it},Modifier.fillMaxWidth().padding(top=6.dp),placeholder={Text("Preço, cor, tamanho, benefícios...")},minLines=3,shape=RoundedCornerShape(12.dp))
                     Button(onClick={
+                        if (!consumeFreeQuota(ctx)) {
+                            Toast.makeText(ctx,"Limite de 3 anúncios gratuitos neste mês atingido.",Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
                         val product=name.trim().ifBlank { "Nosso produto" }
                         val body="Conheça "+product+"! Uma ótima opção para quem busca qualidade e praticidade."+(if(details.isBlank()) "" else "\n\nDetalhes: "+details.trim()+".")+"\n\nChame no direct e saiba mais!"
                         val tag=product.lowercase(Locale("pt","BR")).replace(Regex("[^a-z0-9áéíóúâêôãõç ]"),"").trim().split(Regex("\\s+")).filter { it.length>2 }.take(2).joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }.ifBlank { "Oferta" }
@@ -220,4 +224,15 @@ private fun saveAds(ctx:Context,ads:List<Ad>) {
     val a=JSONArray()
     ads.take(100).forEach { ad -> a.put(JSONObject().apply { put("title",ad.title);put("body",ad.body);put("tags",ad.tags);put("channel",ad.channel);put("date",ad.date) }) }
     ctx.getSharedPreferences("adgenius",0).edit().putString("ads",a.toString()).apply()
+}
+
+
+private fun consumeFreeQuota(ctx: Context): Boolean {
+    val prefs = ctx.getSharedPreferences("adgenius", Context.MODE_PRIVATE)
+    val month = SimpleDateFormat("yyyyMM", Locale.US).format(Date())
+    val key = "free_ads_" + month
+    val used = prefs.getInt(key, 0)
+    if (used >= 3) return false
+    prefs.edit().putInt(key, used + 1).apply()
+    return true
 }
