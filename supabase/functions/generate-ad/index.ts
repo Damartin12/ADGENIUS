@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
               { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
             ]
           }],
-          temperature: 0.2,
+          temperature: 0.7,
           max_completion_tokens: 500
         }),
         signal: AbortSignal.timeout(35_000),
@@ -115,7 +115,7 @@ Deno.serve(async (req: Request) => {
       "Pesquise na web antes de responder. Retorne SOMENTE um objeto JSON válido, sem markdown, sem bloco de código e sem texto antes ou depois. Não inclua URLs inventadas. Para sources, use apenas URLs que apareçam explicitamente nos resultados da pesquisa; se não houver URL verificável, use array vazio.",
       "O JSON deve conter exatamente as chaves: title, subtitle, body, benefits (array de 3 itens), cta, caption, tags, priceResearch.",
       "priceResearch deve conter found (boolean), currency (BRL), lowPrice, highPrice, averagePrice, suggestedPrice (strings em R$ 0,00 ou vazio), confidence (Alta/Média/Baixa), summary (resumo e data de referência) e sources (array de objetos {title,url})."
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
 
     const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
         tools: [{ type: "browser_search" }],
         tool_choice: "required",
         reasoning_effort: "low",
-        temperature: 0.2,
+        temperature: 1,
         max_completion_tokens: 4000,
         stream: false
       }),
