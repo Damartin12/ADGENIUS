@@ -92,6 +92,7 @@ private fun App() {
         return
     }
     var latest by remember { mutableStateOf<Ad?>(null) }
+    var isGenerating by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it?.toString() }
     fun copy(s:String) { clipboard.setText(AnnotatedString(s)); Toast.makeText(ctx,"Texto copiado!",Toast.LENGTH_SHORT).show() }
 
@@ -140,31 +141,68 @@ private fun App() {
                     Label("DETALHES EXTRAS")
                     OutlinedTextField(details,{details=it},Modifier.fillMaxWidth().padding(top=6.dp),placeholder={Text("Preço, cor, tamanho, benefícios...")},minLines=3,shape=RoundedCornerShape(12.dp))
                     Button(onClick={
-                        if (!consumeFreeQuota(ctx)) {
-                            Toast.makeText(ctx,"Limite de 3 anúncios gratuitos neste mês atingido.",Toast.LENGTH_LONG).show()
-                            return@Button
-                        }
-                        val product=name.trim().ifBlank { "Nosso produto" }
-                        val body="Conheça "+product+"! Uma ótima opção para quem busca qualidade e praticidade."+(if(details.isBlank()) "" else "\n\nDetalhes: "+details.trim()+".")+"\n\nChame no direct e saiba mais!"
-                        val tag=product.lowercase(Locale("pt","BR")).replace(Regex("[^a-z0-9áéíóúâêôãõç ]"),"").trim().split(Regex("\\s+")).filter { it.length>2 }.take(2).joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }.ifBlank { "Oferta" }
-                        val ad=Ad("✨ "+product+": confira essa novidade!",body,"#"+tag+" #Oferta #Achadinhos #CompreOnline #"+channel,channel,SimpleDateFormat("dd/MM/yyyy HH:mm",Locale("pt","BR")).format(Date()))
-                        latest=ad
-                        history=listOf(ad)+history
-                        saveAds(ctx,history)
+                        if (isGenerating) return@Button
+                        isGenerating = true
+                        val product = name.trim().ifBlank { "Nosso produto" }
+                        val productDetails = details.trim()
+                        val selectedChannel = channel
+                        val selectedPhoto = photo
                         scope.launch {
                             try {
+                                val credit = withContext(Dispatchers.IO) {
+                                    SupabaseRepository.consumeGenerationCredit(ctx, "ad")
+                                }
+                                if (!credit.allowed) {
+                                    Toast.makeText(
+                                        ctx,
+                                        "Limite mensal do plano ${credit.plan} atingido (${credit.used}/${credit.limit}).",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    return@launch
+                                }
+                                val body = "Conheça " + product +
+                                    "! Uma ótima opção para quem busca qualidade e praticidade." +
+                                    (if (productDetails.isBlank()) "" else "\\n\\nDetalhes: " + productDetails + ".") +
+                                    "\\n\\nChame no direct e saiba mais!"
+                                val tag = product.lowercase(Locale("pt","BR"))
+                                    .replace(Regex("[^a-z0-9áéíóúâêôãõç ]"), "")
+                                    .trim().split(Regex("\\\\s+"))
+                                    .filter { it.length > 2 }.take(2)
+                                    .joinToString("") { it.replaceFirstChar { c -> c.titlecase(Locale("pt","BR")) } }
+                                    .ifBlank { "Oferta" }
+                                val ad = Ad(
+                                    "✨ " + product + ": confira essa novidade!",
+                                    body,
+                                    "#" + tag + " #Oferta #Achadinhos #CompreOnline #" + selectedChannel,
+                                    selectedChannel,
+                                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date())
+                                )
+                                latest = ad
+                                history = listOf(ad) + history
+                                saveAds(ctx, history)
+
                                 withContext(Dispatchers.IO) {
-                                    val photoPath = photo?.let { SupabaseRepository.uploadPhoto(ctx, Uri.parse(it), ctx.contentResolver) }
-                                    SupabaseRepository.saveAd(ctx, product, ad.title, ad.body, ad.tags, channel, photoPath)
+                                    val photoPath = selectedPhoto?.let {
+                                        SupabaseRepository.uploadPhoto(ctx, Uri.parse(it), ctx.contentResolver)
+                                    }
+                                    SupabaseRepository.saveAd(
+                                        ctx, product, ad.title, ad.body, ad.tags, selectedChannel, photoPath
+                                    )
                                 }
                                 val remote = withContext(Dispatchers.IO) { SupabaseRepository.loadAds(ctx) }
                                 history = (0 until remote.length()).map { i ->
                                     val o = remote.getJSONObject(i)
-                                    Ad(o.optString("title"), o.optString("body"), o.optString("tags"), o.optString("channel"), o.optString("created_at").take(16).replace("T", " "))
+                                    Ad(
+                                        o.optString("title"), o.optString("body"), o.optString("tags"),
+                                        o.optString("channel"),
+                                        o.optString("created_at").take(16).replace("T", " ")
+                                    )
                                 }
                                 saveAds(ctx, history)
                             } catch (e: Exception) {
-                                Toast.makeText(ctx, "Falha ao salvar na nuvem: ${e.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, "Não foi possível gerar/salvar: ${e.message}", Toast.LENGTH_LONG).show()
+                            } finally {
+                                isGenerating = false
                             }
                         }
                     },enabled=name.isNotBlank()||details.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
