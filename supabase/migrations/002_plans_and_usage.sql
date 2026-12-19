@@ -93,6 +93,19 @@ as $admin$
   );
 $admin$;
 
+-- Backfill accounts that existed before this migration.
+insert into public.profiles(user_id)
+select id from auth.users
+on conflict (user_id) do nothing;
+
+insert into public.user_subscriptions(user_id, plan_code, status)
+select u.id, 'free', 'active'
+from auth.users u
+where not exists (
+  select 1 from public.user_subscriptions us
+  where us.user_id = u.id and us.status in ('active', 'trialing')
+);
+
 alter table public.subscription_plans enable row level security;
 alter table public.profiles enable row level security;
 alter table public.user_subscriptions enable row level security;
@@ -200,5 +213,16 @@ begin
 end;
 $$;
 
-revoke all on function public.consume_generation_credit(text) from public;
+-- Explicit Data API grants; RLS remains the row-level security boundary.
+grant select, insert, update, delete on public.ads to authenticated;
+grant select on public.subscription_plans to authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.user_subscriptions to authenticated;
+grant select on public.generation_usage to authenticated;
+
+revoke all on function public.handle_new_adgenius_user() from public, anon, authenticated;
+revoke all on function public.is_adgenius_admin() from public, anon;
+grant execute on function public.is_adgenius_admin() to authenticated;
+revoke all on function public.consume_generation_credit(text) from public, anon;
 grant execute on function public.consume_generation_credit(text) to authenticated;
+
