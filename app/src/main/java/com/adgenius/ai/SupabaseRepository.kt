@@ -245,6 +245,7 @@ object SupabaseRepository {
         product: String,
         details: String,
         channel: String,
+        tone: String,
         imageUri: Uri?,
         resolver: android.content.ContentResolver
     ): JSONObject {
@@ -252,6 +253,7 @@ object SupabaseRepository {
             .put("productName", product)
             .put("details", details)
             .put("channel", channel)
+            .put("tone", tone)
 
         if (imageUri != null) {
             val mime = resolver.getType(imageUri)?.lowercase()
