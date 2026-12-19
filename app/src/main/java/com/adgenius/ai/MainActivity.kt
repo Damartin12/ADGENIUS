@@ -205,8 +205,8 @@ private fun App() {
                                 isGenerating = false
                             }
                         }
-                    },enabled=name.isNotBlank()||details.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text("GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
+                    },enabled=(name.isNotBlank()||details.isNotBlank()) && !isGenerating,modifier=Modifier.fillMaxWidth().padding(top=16.dp).height(52.dp),shape=RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome,null); Spacer(Modifier.width(8.dp)); Text(if(isGenerating) "GERANDO..." else "GERAR MEU ANÚNCIO",fontWeight=FontWeight.Bold)
                     }
                     Text("Esta versão gera textos com os dados digitados. Análise da foto e IA online dependem de integração externa.",fontSize=10.sp,color=Muted,modifier=Modifier.padding(top=8.dp))
                     latest?.let { ad ->
