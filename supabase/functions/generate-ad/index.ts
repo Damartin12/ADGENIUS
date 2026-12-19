@@ -65,27 +65,33 @@ Deno.serve(async (req: Request) => {
       }, 429);
     }
 
+    const tone = String(body.tone ?? "Persuasivo").trim().slice(0, 40);
     const prompt = [
-      "Você é um redator publicitário brasileiro especializado em anúncios de e-commerce.",
-      "Analise a imagem do produto, quando houver, e use somente características visíveis ou informadas pelo usuário. Nunca invente preço, marca, material, garantia, resultados, estoque ou benefícios não comprovados.",
-      "Crie um anúncio persuasivo, natural e específico para o canal indicado. Escreva em português brasileiro.",
-      "Retorne SOMENTE um JSON válido, sem markdown, com exatamente estas chaves: title (título curto e chamativo), body (texto de anúncio com chamada para ação), tags (5 a 8 hashtags relevantes).",
+      "Você é um estrategista de e-commerce brasileiro, pesquisador de mercado e redator publicitário sênior.",
+      "Antes de escrever, pesquise na Pesquisa Google o produto exato e compare preços atuais em lojas e marketplaces brasileiros confiáveis. Priorize produtos equivalentes, mesma marca/modelo e especificações; descarte acessórios e resultados claramente diferentes.",
+      "Não invente preços. Se não encontrar comparáveis confiáveis, retorne found=false e explique a limitação. Diferencie preço anunciado, frete e promoções quando possível. Não trate preço antigo ou indisponível como atual.",
+      "Analise a foto quando houver. Use somente características visíveis ou informadas; não invente marca, material, garantia, estoque, resultados ou benefícios.",
+      "Crie uma peça publicitária completa, natural e específica para o canal. Tom solicitado: " + tone + ". Escreva em português brasileiro, com gancho forte, benefício concreto, prova/argumento sem exageros e CTA claro. Evite promessas absolutas, falsa escassez e preços não confirmados.",
+      "Retorne SOMENTE JSON válido com as chaves: title, subtitle, body, benefits (array de 3 itens), cta, caption, tags, priceResearch.",
+      "priceResearch deve ter found (boolean), currency (BRL), lowPrice, highPrice, averagePrice, suggestedPrice (strings formatadas como R$ 0,00 ou vazio), confidence (Alta/Média/Baixa), summary (resumo da pesquisa e data de referência) e sources (array de objetos {title,url}). Use somente preços encontrados na pesquisa.",
       `Produto: ${productName || "não informado"}`,
       `Detalhes fornecidos: ${details || "nenhum"}`,
       `Canal: ${channel}`,
+      `Tom: ${tone}`,
+      "Se o nome do produto for genérico, use os detalhes e a imagem para identificar corretamente. Se ainda houver ambiguidade, informe que o resultado é aproximado."
     ].join("\n");
-
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
     if (imageBase64) parts.push({ inlineData: { mimeType, data: imageBase64 } });
 
     const geminiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.7, maxOutputTokens: 900 },
+          tools: [{ googleSearch: {} }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.65, maxOutputTokens: 1800 },
         }),
         signal: AbortSignal.timeout(55_000),
       },
@@ -106,11 +112,46 @@ Deno.serve(async (req: Request) => {
 
     const ad = JSON.parse(generatedText);
     const title = String(ad.title ?? "").trim().slice(0, 160);
+    const subtitle = String(ad.subtitle ?? "").trim().slice(0, 220);
     const text = String(ad.body ?? "").trim().slice(0, 3000);
+    const benefits = Array.isArray(ad.benefits) ? ad.benefits.map((v: unknown) => String(v).slice(0, 180)).slice(0, 5) : [];
+    const cta = String(ad.cta ?? "").trim().slice(0, 220);
+    const caption = String(ad.caption ?? "").trim().slice(0, 600);
     const tags = String(ad.tags ?? "").trim().slice(0, 500);
+    const research = ad.priceResearch && typeof ad.priceResearch === "object" ? ad.priceResearch : {};
+    const grounding = result?.candidates?.[0]?.groundingMetadata ?? result?.candidates?.[0]?.grounding_metadata ?? {};
+    const groundedSources = Array.isArray(grounding.groundingChunks)
+      ? grounding.groundingChunks.map((chunk: any) => chunk.web).filter((web: any) => web?.uri).map((web: any) => ({
+          title: String(web.title ?? web.uri).slice(0, 180),
+          url: String(web.uri).slice(0, 1000),
+        })).slice(0, 8)
+      : [];
+    const modelSources = Array.isArray(research.sources) ? research.sources.map((s: any) => ({
+      title: String(s.title ?? s.url ?? "Fonte").slice(0, 180),
+      url: String(s.url ?? "").slice(0, 1000),
+    })).filter((s: any) => /^https?:\/\//i.test(s.url)).slice(0, 8) : [];
+    const sources = groundedSources.length ? groundedSources : modelSources;
+    const searchQueries = Array.isArray(grounding.webSearchQueries)
+      ? grounding.webSearchQueries.map((q: unknown) => String(q).slice(0, 180)).slice(0, 5)
+      : [];
     if (!title || !text || !tags) return json({ error: "A IA retornou um anúncio incompleto. Tente novamente." }, 502);
 
-    return json({ title, body: text, tags, quota: credit });
+    return json({
+      title, subtitle, body: text, benefits, cta, caption, tags,
+      priceResearch: {
+        found: Boolean(research.found),
+        currency: "BRL",
+        lowPrice: String(research.lowPrice ?? "").slice(0, 40),
+        highPrice: String(research.highPrice ?? "").slice(0, 40),
+        averagePrice: String(research.averagePrice ?? "").slice(0, 40),
+        suggestedPrice: String(research.suggestedPrice ?? "").slice(0, 40),
+        confidence: String(research.confidence ?? "Baixa").slice(0, 20),
+        summary: String(research.summary ?? "Não foi possível confirmar preços comparáveis.").slice(0, 600),
+        sources,
+      },
+      searchQueries,
+      quota: credit,
+    });
   } catch (error) {
     console.error("generate-ad error:", error instanceof Error ? error.message : "unknown");
     return json({ error: "Ocorreu um erro ao gerar o anúncio. Tente novamente." }, 500);
