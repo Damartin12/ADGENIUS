@@ -1,59 +1,70 @@
 # AdGenius AI
 
-Aplicativo Android nativo em Kotlin + Jetpack Compose para criação e organização de textos de anúncios, com autenticação e sincronização pelo Supabase.
+Aplicativo Android nativo em Kotlin + Jetpack Compose para criar, organizar e sincronizar anúncios com apoio de IA.
 
-## Estado atual
+## Experiência do aplicativo
 
-- Navegação entre Criar, Anúncios e Planos.
-- Seleção e envio privado de foto do produto (JPG, PNG e WEBP, até 10 MB).
-- Geração local de rascunhos de título, descrição e hashtags. **Ainda não é geração por IA nem análise visual da foto.**
-- Histórico local e sincronização de anúncios no Supabase.
-- Login e cadastro Supabase, com renovação automática do access token usando refresh token.
-- Limites de geração de anúncios validados no servidor, não apenas no aparelho.
-- Planos cadastrados no banco: Free, Pro, Business e Premium, com cotas mensais configuráveis.
+- Estúdio de criação com identidade visual renovada, cores vivas, cartões de destaque e navegação inferior.
+- Criação de anúncios para Instagram, Facebook, TikTok e Shopee.
+- Escolha de tom: persuasivo, elegante, descontraído ou urgência.
+- Envio opcional de foto do produto para análise visual.
+- Geração de título, subtítulo, texto, benefícios, chamada para ação, legenda e hashtags.
+- Pesquisa de preços comparáveis quando a pesquisa web encontra fontes adequadas.
+- Exibição de fontes clicáveis e aviso para conferir preço e estoque antes de publicar.
+- Biblioteca local e sincronização dos anúncios com Supabase.
+- Login e cadastro com renovação automática de sessão.
 
-## Planos configurados no Supabase
+## IA e pesquisa de preços
 
-| Plano | Preço mensal configurado | Anúncios/mês | Vídeos/mês |
+A geração é executada no backend pela Supabase Edge Function `generate-ad`, usando Groq. A chave `GROQ_API_KEY` deve permanecer exclusivamente nos Secrets do Supabase; nunca colocar uma chave privada de IA no APK.
+
+A análise de imagem usa um modelo de visão disponível na Groq. A pesquisa de preços usa a ferramenta de pesquisa web do provedor e deve priorizar produtos equivalentes no mercado brasileiro. O aplicativo deve tratar preços como referências de pesquisa, não como garantia de preço, estoque ou frete. Quando não houver fonte confiável, a pesquisa deve indicar que não encontrou comparáveis.
+
+## Planos cadastrados no Supabase
+
+| Plano | Preço mensal | Anúncios/mês | Vídeos/mês |
 |---|---:|---:|---:|
-| Free | R$ 0 | 3 | 0 |
+| Free | R$ 0,00 | 3 | 0 |
 | Pro | R$ 29,90 | 100 | 5 |
 | Business | R$ 49,90 | 300 | 12 |
 | Premium | R$ 79,90 | 600 | 20 |
 
-Os valores e limites são parâmetros iniciais editáveis no banco. **As assinaturas pagas ainda não estão cobrando nem sendo ativadas automaticamente.** Não liberar plano pago sem integrar e validar Google Play Billing e um backend de confirmação de compra.
+Os preços e limites são parâmetros do banco e podem ser atualizados. As assinaturas pagas ainda não são cobradas nem ativadas automaticamente. Não liberar acesso pago sem integrar e validar Google Play Billing e a confirmação da compra no backend. A geração de vídeos depende de um provedor externo de vídeo e processamento seguro no servidor.
 
 ## Supabase
 
-Projeto configurado: fptbeszwjgnyunkvnkeh.
+Projeto: `fptbeszwjgnyunkvnkeh`.
 
-Migrações:
-1. 001_initial_schema.sql — anúncios e bucket privado de fotos.
-2. 002_plans_and_usage.sql — planos, perfis, assinaturas, registro de uso e RPC consume_generation_credit.
-3. 003_security_hardening.sql — políticas de administrador e endurecimento de permissões/RPC.
+Tabelas principais:
+- `ads`: anúncios salvos por usuário.
+- `subscription_plans`: catálogo de planos e cotas.
+- `profiles`: perfil e papel do usuário.
+- `user_subscriptions`: assinatura vigente.
+- `generation_usage`: consumo de créditos.
 
-As migrações 002 e 003 foram aplicadas no projeto Supabase conectado e verificadas. A RPC foi testada com contexto autenticado em transação revertida: o plano Free autorizou uma geração e informou 2 restantes. O teste foi revertido, sem consumir crédito real.
-
-Nunca colocar service-role key, chave privada de IA, segredo de pagamento ou credenciais administrativas no APK. A chave publishable/client usada no app não substitui autorização por RLS.
-
-## O que ainda falta para produção
-
-- Integração de provedor de IA no backend para gerar textos realmente personalizados e analisar fotos.
-- Provedor de geração de vídeo e armazenamento/entrega de vídeos.
-- Google Play Billing, validação de recibos e atualização automática de assinaturas.
-- Painel administrativo web com gestão de usuários, planos, anúncios, assinaturas e monitoramento.
-- Testes automatizados e validação de compilação em dispositivo real.
-
-## Compilar APK
-
-O GitHub Actions compila um APK de depuração em pushes para a branch principal e branches de trabalho, além de pull requests para main. O artefato chama-se AdGeniusAI-APK.
-
-Requisitos: JDK 17, Android SDK 35 e Gradle 8.9.
+As tabelas expostas usam Row Level Security. As cotas são verificadas no servidor pela RPC `consume_generation_credit`. As fotos são armazenadas no bucket privado `product-photos`, com caminhos isolados por usuário.
 
 ## Segurança
 
-- Não usar service-role key no cliente Android.
-- Manter RLS habilitado nas tabelas expostas.
-- As cotas são verificadas pela RPC no banco.
-- As fotos ficam no bucket privado e cada usuário acessa apenas sua pasta.
-- Habilitar a proteção de senhas vazadas no painel Supabase Auth antes da produção.
+- O APK usa somente a chave publishable do Supabase.
+- A chave de serviço do Supabase e a chave Groq nunca devem ser incluídas no aplicativo.
+- Manter RLS habilitado e políticas restritas ao proprietário dos registros.
+- Habilitar proteção contra senhas comprometidas nas configurações de Auth do Supabase.
+- Conferir as recomendações dos Database Advisors antes de produção.
+
+## Compilar APK
+
+O GitHub Actions compila um APK de depuração em pushes para `main` e branches `chore/**`, além de pull requests para `main`.
+
+Requisitos: JDK 17, Android SDK 35 e Gradle 8.9.
+
+Artefato: `AdGeniusAI-APK`.
+
+## Próximas etapas para produção
+
+- Validar compilação e comportamento em dispositivos Android reais.
+- Integrar Google Play Billing com validação de compra no servidor.
+- Integrar o provedor de geração de vídeos.
+- Implementar exclusão remota e sincronização completa do histórico.
+- Adicionar testes automatizados de interface, autenticação, cotas e respostas da IA.
+- Ativar alertas de falhas e métricas de uso.
