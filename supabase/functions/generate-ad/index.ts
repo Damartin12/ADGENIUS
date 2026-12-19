@@ -126,11 +126,8 @@ Deno.serve(async (req: Request) => {
           url: String(web.uri).slice(0, 1000),
         })).slice(0, 8)
       : [];
-    const modelSources = Array.isArray(research.sources) ? research.sources.map((s: any) => ({
-      title: String(s.title ?? s.url ?? "Fonte").slice(0, 180),
-      url: String(s.url ?? "").slice(0, 1000),
-    })).filter((s: any) => /^https?:\/\//i.test(s.url)).slice(0, 8) : [];
-    const sources = groundedSources.length ? groundedSources : modelSources;
+    // Only trust URLs returned by Gemini's actual grounding metadata, not URLs invented in generated text.
+    const sources = groundedSources;
     const searchQueries = Array.isArray(grounding.webSearchQueries)
       ? grounding.webSearchQueries.map((q: unknown) => String(q).slice(0, 180)).slice(0, 5)
       : [];
@@ -139,12 +136,12 @@ Deno.serve(async (req: Request) => {
     return json({
       title, subtitle, body: text, benefits, cta, caption, tags,
       priceResearch: {
-        found: Boolean(research.found),
+        found: Boolean(research.found && groundedSources.length > 0),
         currency: "BRL",
-        lowPrice: String(research.lowPrice ?? "").slice(0, 40),
-        highPrice: String(research.highPrice ?? "").slice(0, 40),
-        averagePrice: String(research.averagePrice ?? "").slice(0, 40),
-        suggestedPrice: String(research.suggestedPrice ?? "").slice(0, 40),
+        lowPrice: groundedSources.length ? String(research.lowPrice ?? "").slice(0, 40) : "",
+        highPrice: groundedSources.length ? String(research.highPrice ?? "").slice(0, 40) : "",
+        averagePrice: groundedSources.length ? String(research.averagePrice ?? "").slice(0, 40) : "",
+        suggestedPrice: groundedSources.length ? String(research.suggestedPrice ?? "").slice(0, 40) : "",
         confidence: String(research.confidence ?? "Baixa").slice(0, 20),
         summary: String(research.summary ?? "Não foi possível confirmar preços comparáveis.").slice(0, 600),
         sources,
