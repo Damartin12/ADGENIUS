@@ -3,6 +3,13 @@ package com.adgenius.ai
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,6 +27,8 @@ object SupabaseRepository {
     private const val TOKEN = "access_token"
     private const val REFRESH = "refresh_token"
     private const val USER_ID = "user_id"
+    private const val KEY_ALIAS = "adgenius_session_aes_gcm_v1"
+    private const val ENCRYPTED_PREFIX = "enc:v1:"
     private const val MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
     private val client = OkHttpClient.Builder()
@@ -38,14 +47,67 @@ object SupabaseRepository {
         val remaining: Int
     )
 
-    fun currentUserId(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(USER_ID, null)
+    private fun sessionKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
 
-    private fun storedAccessToken(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null)
+    private fun protect(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, sessionKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return ENCRYPTED_PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
 
-    private fun storedRefreshToken(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(REFRESH, null)
+    private fun unprotect(value: String): String {
+        require(value.startsWith(ENCRYPTED_PREFIX)) { "Formato de sessão inválido." }
+        val packed = Base64.decode(value.removePrefix(ENCRYPTED_PREFIX), Base64.NO_WRAP)
+        require(packed.size > 12) { "Sessão criptografada inválida." }
+        val iv = packed.copyOfRange(0, 12)
+        val encrypted = packed.copyOfRange(12, packed.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, sessionKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }
+
+    // Migrate legacy plaintext sessions once, then keep tokens encrypted with Android Keystore.
+    private fun secureRead(context: Context, key: String): String? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(key, null) ?: return null
+        if (!stored.startsWith(ENCRYPTED_PREFIX)) {
+            val protected = protect(stored)
+            prefs.edit().putString(key, protected).apply()
+            return stored
+        }
+        return try {
+            unprotect(stored)
+        } catch (_: Exception) {
+            prefs.edit().remove(TOKEN).remove(REFRESH).remove(USER_ID).apply()
+            null
+        }
+    }
+
+    private fun secureWrite(editor: android.content.SharedPreferences.Editor, key: String, value: String) {
+        editor.putString(key, protect(value))
+    }
+
+    fun currentUserId(context: Context): String? = secureRead(context, USER_ID)
+
+    private fun storedAccessToken(context: Context): String? = secureRead(context, TOKEN)
+
+    private fun storedRefreshToken(context: Context): String? = secureRead(context, REFRESH)
 
     private fun saveSession(context: Context, data: JSONObject) {
         val user = data.optJSONObject("user") ?: JSONObject()
@@ -57,11 +119,11 @@ object SupabaseRepository {
                 "Cadastro recebido. Se a confirmação de e-mail estiver ativa, confirme o endereço e entre novamente."
             )
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(USER_ID, userId)
-            .putString(TOKEN, access)
-            .putString(REFRESH, refresh)
-            .apply()
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        secureWrite(editor, USER_ID, userId)
+        secureWrite(editor, TOKEN, access)
+        secureWrite(editor, REFRESH, refresh)
+        editor.apply()
     }
 
     private fun errorMessage(code: Int, text: String): String {
@@ -125,11 +187,11 @@ object SupabaseRepository {
         if (access.isBlank()) {
             throw IllegalStateException("Não foi possível renovar sua sessão. Entre novamente.")
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(USER_ID, userId)
-            .putString(TOKEN, access)
-            .putString(REFRESH, newRefresh)
-            .apply()
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        secureWrite(editor, USER_ID, userId)
+        secureWrite(editor, TOKEN, access)
+        secureWrite(editor, REFRESH, newRefresh)
+        editor.apply()
         return access
     }
 
