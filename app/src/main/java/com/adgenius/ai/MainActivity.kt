@@ -203,7 +203,7 @@ private fun AdGeniusApp() {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().height(174.dp).clickable { picker.launch("image/*") },
                                 shape = RoundedCornerShape(22.dp),
-                                color = Color.White,
+                                color = Color(0xFF211532),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Line)
                             ) {
                                 if (photo != null) {
