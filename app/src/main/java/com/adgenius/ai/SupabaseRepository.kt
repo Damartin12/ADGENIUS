@@ -156,6 +156,7 @@ object SupabaseRepository {
         when (method) {
             "GET" -> builder.get()
             "POST" -> builder.post(requestBody ?: ByteArray(0).toRequestBody(null))
+            "PATCH" -> builder.patch(requestBody ?: ByteArray(0).toRequestBody(null))
             "DELETE" -> builder.delete()
             else -> throw IllegalArgumentException("Método HTTP inválido.")
         }
@@ -235,6 +236,14 @@ object SupabaseRepository {
         val data = JSONObject(text)
         saveSession(context, data)
         return AuthResult(currentUserId(context)!!)
+    }
+
+    fun loadAccount(context: Context): JSONObject = JSONObject(request("/auth/v1/user", "GET", context))
+
+    fun updateAccount(context: Context, displayName: String, email: String) {
+        val payload = JSONObject().put("data", JSONObject().put("display_name", displayName))
+        if (email.isNotBlank()) payload.put("email", email)
+        request("/auth/v1/user", "PATCH", context, payload.toString())
     }
 
     fun signOut(context: Context) {
