@@ -226,6 +226,7 @@ Deno.serve(async (req: Request) => {
         sources: marketplaceSources,
       };
     });
+    const allSources = [...sources, ...marketplaces.flatMap((item) => item.sources)].slice(0, 12);
     const searchQueries: string[] = [];
     if (!title || !text || !tags) return json({ error: "A IA retornou um anúncio incompleto. Tente novamente." }, 502);
 
@@ -254,7 +255,7 @@ Deno.serve(async (req: Request) => {
         suggestedPrice: sources.length ? String(research.suggestedPrice ?? "").slice(0, 40) : "",
         confidence: String(research.confidence ?? "Baixa").slice(0, 20),
         summary: String(research.summary ?? "Não foi possível confirmar preços comparáveis.").slice(0, 600),
-        sources,
+        sources: allSources,
         marketplaces,
       },
       searchQueries,
