@@ -88,6 +88,8 @@ private fun AdGeniusApp() {
     var channel by rememberSaveable { mutableStateOf("Instagram") }
     var tone by rememberSaveable { mutableStateOf("Persuasivo") }
     var history by remember { mutableStateOf(loadAds(ctx)) }
+    var currentPlanCode by remember { mutableStateOf("free") }
+    var currentPlanEnd by remember { mutableStateOf("") }
     var signedIn by remember { mutableStateOf(SupabaseRepository.currentUserId(ctx) != null) }
     var latest by remember { mutableStateOf<Ad?>(null) }
     var generating by remember { mutableStateOf(false) }
@@ -117,6 +119,17 @@ private fun AdGeniusApp() {
                 saveAds(ctx, history)
             }.onFailure {
                 Toast.makeText(ctx, "Não foi possível sincronizar o histórico agora.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            runCatching {
+                withContext(Dispatchers.IO) { SupabaseRepository.loadSubscription(ctx) }
+            }.onSuccess { subscription ->
+                currentPlanCode = subscription.optString("plan_code", "free").ifBlank { "free" }
+                currentPlanEnd = subscription.optString("current_period_end")
             }
         }
     }
@@ -444,10 +457,11 @@ private fun AdGeniusApp() {
                     Spacer(Modifier.height(20.dp))
                     Text("Escolha seu próximo nível.", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Comece sem pagar e evolua conforme suas campanhas crescem.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 17.dp))
-                    PlanCard("Free", "Grátis", "3 anúncios/mês", "0 vídeos/mês", listOf("Criação de anúncios", "Histórico sincronizado", "Pesquisa de preços quando disponível"), false)
-                    PlanCard("Pro", "R$ 29,90", "100 anúncios/mês", "5 vídeos/mês", listOf("Mais volume de criação", "Para quem anuncia com frequência"), false)
-                    PlanCard("Business", "R$ 49,90", "300 anúncios/mês", "12 vídeos/mês", listOf("Para várias campanhas", "Maior capacidade mensal"), false)
-                    PlanCard("Premium", "R$ 79,90", "600 anúncios/mês", "20 vídeos/mês", listOf("Maior limite disponível", "Para operação intensa"), true)
+                    CurrentPlanCard(currentPlanCode, currentPlanEnd)
+                    PlanCard("Free", "Grátis", "3 anúncios/mês", "0 vídeos/mês", listOf("Criação de anúncios", "Histórico sincronizado", "Pesquisa de preços quando disponível"), false, current = currentPlanCode == "free")
+                    PlanCard("Pro", "R$ 29,90", "100 anúncios/mês", "5 vídeos/mês", listOf("Mais volume de criação", "Para quem anuncia com frequência"), false, current = currentPlanCode == "pro")
+                    PlanCard("Business", "R$ 49,90", "300 anúncios/mês", "12 vídeos/mês", listOf("Para várias campanhas", "Maior capacidade mensal"), false, current = currentPlanCode == "business")
+                    PlanCard("Premium", "R$ 79,90", "600 anúncios/mês", "20 vídeos/mês", listOf("Maior limite disponível", "Para operação intensa"), true, current = currentPlanCode == "premium")
                     Spacer(Modifier.height(8.dp))
                     Surface(color = Color(0xFFFFF4E5), shape = RoundedCornerShape(15.dp)) {
                         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.Top) {
@@ -584,7 +598,45 @@ private fun HistoryCard(ad: Ad, onCopy: () -> Unit) {
 }
 
 @Composable
-private fun PlanCard(name: String, price: String, ads: String, videos: String, features: List<String>, featured: Boolean) {
+private fun CurrentPlanCard(planCode: String, periodEnd: String) {
+    val planName = when (planCode.lowercase()) {
+        "pro" -> "Pro"
+        "business" -> "Business"
+        "premium" -> "Premium"
+        else -> "Free"
+    }
+    Surface(
+        color = SoftMint,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBFEBDD)),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 15.dp)
+    ) {
+        Row(
+            Modifier.padding(15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Verified, null, tint = Mint, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("SEU PLANO ATUAL", color = Color(0xFF267A65), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .7.sp)
+                Text(planName, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (periodEnd.length >= 10) "Ativo até ${periodEnd.take(10)}" else "Plano ativo na sua conta",
+                    color = Color(0xFF4F766B), fontSize = 10.sp
+                )
+            }
+            Icon(Icons.Rounded.CheckCircle, null, tint = Mint, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(name: String, price: String, ads: String, videos: String, features: List<String>, featured: Boolean, current: Boolean = false) {
     val background = if (featured) Ink else Color.White
     val foreground = if (featured) Color.White else Ink
     Surface(
@@ -596,7 +648,9 @@ private fun PlanCard(name: String, price: String, ads: String, videos: String, f
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = foreground, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 Spacer(Modifier.weight(1f))
-                if (featured) Surface(color = Violet, shape = RoundedCornerShape(50)) {
+                if (current) Surface(color = Mint, shape = RoundedCornerShape(50)) {
+                    Text("SEU PLANO", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                } else if (featured) Surface(color = Violet, shape = RoundedCornerShape(50)) {
                     Text("MAIS COMPLETO", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
                 }
             }
@@ -610,7 +664,11 @@ private fun PlanCard(name: String, price: String, ads: String, videos: String, f
                 }
             }
             Text(
-                if (name == "Free") "PLANO DISPONÍVEL" else "ATIVAÇÃO PAGA EM INTEGRAÇÃO",
+                when {
+                    current -> "ATIVO NA SUA CONTA"
+                    name == "Free" -> "PLANO DISPONÍVEL"
+                    else -> "ATIVAÇÃO PAGA EM INTEGRAÇÃO"
+                },
                 color = if (featured) Color(0xFFD9D0FF) else Muted, fontSize = 9.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = .5.sp, modifier = Modifier.padding(top = 13.dp)
             )
