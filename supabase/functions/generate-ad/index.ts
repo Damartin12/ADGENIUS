@@ -246,7 +246,7 @@ Deno.serve(async (req: Request) => {
     return json({
       title, subtitle, body: text, benefits, cta, caption, tags,
       priceResearch: {
-        found: Boolean(research.found && sources.length > 0),
+        found: Boolean(research.found && (sources.length > 0 || marketplaces.some((item) => item.sources.length > 0))),
         currency: "BRL",
         lowPrice: sources.length ? String(research.lowPrice ?? "").slice(0, 40) : "",
         highPrice: sources.length ? String(research.highPrice ?? "").slice(0, 40) : "",
