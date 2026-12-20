@@ -339,6 +339,17 @@ private fun AdGeniusApp() {
                                                 if (p.optString("suggestedPrice").isNotBlank()) append("\nReferência sugerida: ${p.optString("suggestedPrice")}")
                                                 append("\nConfiança informada: ${p.optString("confidence", "Baixa")}")
                                                 if (p.optString("summary").isNotBlank()) append("\n${p.optString("summary")}")
+                                                val marketplaceRows = p.optJSONArray("marketplaces")
+                                                if (marketplaceRows != null) {
+                                                    append("\n\nPREÇOS POR MARKETPLACE")
+                                                    for (marketIndex in 0 until marketplaceRows.length()) {
+                                                        val market = marketplaceRows.optJSONObject(marketIndex) ?: continue
+                                                        append("\n${market.optString("platform")}: ")
+                                                        append(market.optString("averagePrice").ifBlank { "média não confirmada" })
+                                                        append(" • ${market.optInt("comparableCount")} anúncio(s) comparável(is)")
+                                                        if (market.optString("summary").isNotBlank()) append("\n${market.optString("summary")}")
+                                                    }
+                                                }
                                             }
                                         } ?: "Pesquisa de preços indisponível."
                                         val bodyText = buildString {
