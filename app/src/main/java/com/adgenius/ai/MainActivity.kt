@@ -401,11 +401,7 @@ private fun AdGeniusApp() {
                     }
                     item { savingMessage?.let { StatusLine(it) } }
                     item {
-                        latest?.let { ad ->
-                            ResultCard(ad, onCopy = {
-                                copyText("${ad.title}\n\n${ad.body}\n\n${ad.tags}")
-                            })
-                        }
+                        latest?.let { ad -> SeparateResultCards(ad, onCopy = copyText) }
                     }
                     item {
                         Text(
@@ -601,6 +597,49 @@ private fun HeroPill(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(5.dp))
             Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+
+@Composable
+private fun SeparateResultCards(ad: Ad, onCopy: (String) -> Unit) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Text("SEU CONTEÚDO PRONTO", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        OutputSection("TÍTULO DO ANÚNCIO", ad.title, onCopy)
+        OutputSection("DESCRIÇÃO DO PRODUTO", ad.body, onCopy)
+        OutputSection("HASHTAGS", ad.tags, onCopy)
+        if (ad.priceResearch.isNotBlank()) {
+            OutputSection("PESQUISA DE PREÇOS", ad.priceResearch, onCopy)
+            ad.sources.forEach { source ->
+                Text("↗ ${source.title}", color = Violet, fontSize = 11.sp,
+                    modifier = Modifier.clickable { runCatching { uriHandler.openUri(source.url) } }.padding(start = 4.dp))
+            }
+        }
+        OutlinedButton(onClick = {
+            val text = "${ad.title}\n\n${ad.body}\n\n${ad.tags}"
+            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            runCatching { context.startActivity(Intent.createChooser(send, "Compartilhar anúncio")) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("COMPARTILHAR CONTEÚDO")
+        }
+        Text("Copie cada bloco separadamente. Confira preço, frete e disponibilidade antes de publicar.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun OutputSection(title: String, value: String, onCopy: (String) -> Unit) {
+    Surface(color = Color(0xFF211532), shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp)
+            Text(value, color = Ink, fontSize = 13.sp, lineHeight = 20.sp)
+            OutlinedButton(onClick = { onCopy(value) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp)); Text("COPIAR")
+            }
         }
     }
 }
