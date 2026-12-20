@@ -490,6 +490,7 @@ private fun AdGeniusApp() {
                 }
                 3 -> SettingsScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
+                    onOpenPlans = { tab = 2 },
                     onSwitchAccount = { SupabaseRepository.signOut(ctx); signedIn = false; tab = 0 },
                     onSignedOut = { SupabaseRepository.signOut(ctx); signedIn = false; tab = 0 }
                 )
@@ -501,6 +502,7 @@ private fun AdGeniusApp() {
 @Composable
 private fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onOpenPlans: () -> Unit,
     onSwitchAccount: () -> Unit,
     onSignedOut: () -> Unit
 ) {
@@ -549,6 +551,12 @@ private fun SettingsScreen(
         SettingsPanel("SEGURANÇA", Icons.Rounded.Shield) {
             Text("A sessão é protegida com criptografia AES-GCM pelo Android Keystore. Nunca compartilhe sua senha ou códigos de confirmação.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
             Text("A mudança de e-mail pode exigir confirmação no endereço atual e no novo, conforme as regras do Supabase.", color = Muted, fontSize = 11.sp)
+        }
+        SettingsPanel("PLANOS", Icons.Rounded.WorkspacePremium) {
+            Text("Consulte os limites e escolha o plano adequado para suas campanhas.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                Icon(Icons.Rounded.Tune, null); Spacer(Modifier.width(8.dp)); Text("VER PLANOS E ALTERAR PLANO")
+            }
         }
         SettingsPanel("SESSÃO", Icons.Rounded.ManageAccounts) {
             Text("Você pode encerrar esta sessão ou entrar com outra conta neste aparelho.", color = Muted, fontSize = 12.sp)
