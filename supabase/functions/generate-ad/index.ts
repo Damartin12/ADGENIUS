@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
       "Retorne SOMENTE um objeto JSON válido, sem markdown, sem bloco de código e sem texto antes ou depois. Não inclua URLs nem preços inventados.",
       "O JSON deve conter exatamente as chaves: title, subtitle, body, benefits (array de 3 itens), cta, caption, tags, priceResearch.",
       "priceResearch deve conter found=false, currency=BRL, lowPrice/highPrice/averagePrice/suggestedPrice vazios, confidence=Baixa, summary informando que a pesquisa de preços não foi executada nesta geração, sources=[] e marketplaces para Shopee, AliExpress e Mercado Livre com preços vazios, comparableCount=0, summary explicativo e sources=[]."
-    ].join("\\n");
+    ].join("\n");
 
     // Qwen 3.8 handles text + image + JSON in one request. This avoids a fragile
     // two-model pipeline where image analysis could fail before ad generation.
@@ -130,8 +130,9 @@ Deno.serve(async (req: Request) => {
           { role: "user", content: userContent }
         ],
         response_format: { type: "json_object" },
+        reasoning_effort: "none",
         temperature: 0.7,
-        max_completion_tokens: 4000,
+        max_completion_tokens: 650,
         stream: false
       }),
       signal: AbortSignal.timeout(55_000),
@@ -154,8 +155,9 @@ Deno.serve(async (req: Request) => {
         message: providerMessage.slice(0, 700)
       }));
       const lowerMessage = providerMessage.toLowerCase();
+      const retryAfter = Math.max(0, Math.min(60, Number(groqResponse.headers.get("retry-after") ?? "0") || 0));
       const userMessage = safeStatus === 429
-        ? "A Groq está com limite temporário de requisições. Aguarde um pouco e tente novamente."
+        ? "A Groq atingiu o limite de tokens por minuto. A solicitação foi reduzida; aguarde " + (retryAfter || 15) + " segundos e tente novamente."
         : safeStatus === 401 || safeStatus === 403
           ? "A chave da Groq foi recusada. Confira GROQ_API_KEY nos Secrets do Supabase."
           : safeStatus === 400
