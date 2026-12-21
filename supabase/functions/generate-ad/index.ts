@@ -339,12 +339,12 @@ Deno.serve(async (req: Request) => {
     const cta = String(ad.cta ?? "").trim().slice(0, 220);
     const caption = String(ad.caption ?? "").trim().slice(0, 600);
     const tags = String(ad.tags ?? "").trim().slice(0, 500);
+    if (!title || !text || !tags) return json({ error: "A IA retornou um anúncio incompleto. Tente novamente." }, 502);
     const identifiedProduct = String(ad.identifiedProduct ?? productName ?? "").trim().slice(0, 180);
     const priceResearch = await researchProductPrices(groqKey, identifiedProduct, productName, details);
     const allSources = priceResearch.sources;
     const marketplaces = priceResearch.marketplaces;
     const searchQueries: string[] = [];
-    if (!title || !text || !tags) return json({ error: "A IA retornou um anúncio incompleto. Tente novamente." }, 502);
 
     // Commit the credit only after the provider response is valid and complete.
     // The database RPC serializes concurrent requests per user and plan period.
