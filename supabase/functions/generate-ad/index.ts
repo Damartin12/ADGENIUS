@@ -84,7 +84,7 @@ async function researchProductPrices(
         tools: [{ type: "browser_search" }],
         temperature: 0.1,
         top_p: 0.5,
-        max_completion_tokens: 1100,
+        max_completion_tokens: 800,
         stream: false
       }),
       signal: AbortSignal.timeout(35_000),
