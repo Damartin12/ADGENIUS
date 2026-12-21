@@ -346,8 +346,15 @@ private fun AdGeniusApp() {
                                                     for (marketIndex in 0 until marketplaceRows.length()) {
                                                         val market = marketplaceRows.optJSONObject(marketIndex) ?: continue
                                                         append("\n${market.optString("platform")}: ")
-                                                        append(market.optString("averagePrice").ifBlank { "média não confirmada" })
-                                                        append(" • ${market.optInt("comparableCount")} anúncio(s) comparável(is)")
+                                                        val low = market.optString("lowPrice")
+                                                        val average = market.optString("averagePrice")
+                                                        val high = market.optString("highPrice")
+                                                        if (average.isNotBlank()) {
+                                                            append("média ${average}")
+                                                            if (low.isNotBlank()) append(" • menor ${low}")
+                                                            if (high.isNotBlank()) append(" • maior ${high}")
+                                                        } else append("sem preço confirmado")
+                                                        append(" • ${market.optInt("comparableCount")} oferta(s)")
                                                         if (market.optString("summary").isNotBlank()) append("\n${market.optString("summary")}")
                                                     }
                                                 }
