@@ -1,6 +1,7 @@
 package com.adgenius.ai
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -47,17 +48,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Ink = Color(0xFF17152D)
-private val Violet = Color(0xFF7357F6)
-private val PurpleDeep = Color(0xFF4D35C7)
-private val Pink = Color(0xFFFF6FAE)
-private val Mint = Color(0xFF19B995)
-private val Amber = Color(0xFFFFB547)
-private val Muted = Color(0xFF77758D)
-private val Canvas = Color(0xFFF6F4FC)
-private val Line = Color(0xFFE8E4F2)
-private val SoftViolet = Color(0xFFF0ECFF)
-private val SoftMint = Color(0xFFE7F8F3)
+private val Ink = Color(0xFFF7F1FF)
+private val Violet = Color(0xFF9B7BFF)
+private val PurpleDeep = Color(0xFF32145F)
+private val Pink = Color(0xFFFF6FB5)
+private val Mint = Color(0xFF57E0C0)
+private val Amber = Color(0xFFFFC66D)
+private val Muted = Color(0xFFB9A9D2)
+private val Canvas = Color(0xFF10091F)
+private val Line = Color(0xFF493263)
+private val SoftViolet = Color(0xFF2B1B43)
+private val SoftMint = Color(0xFF183A38)
 
 private data class PriceSource(val title: String, val url: String)
 private data class Ad(
@@ -135,10 +136,10 @@ private fun AdGeniusApp() {
     }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = Violet, onPrimary = Color.White, secondary = Mint,
-            background = Canvas, surface = Color.White, onSurface = Ink,
-            error = Color(0xFFB42318)
+            background = Canvas, surface = Color(0xFF211532), onSurface = Ink,
+            error = Color(0xFFFF8A9A)
         ),
         typography = Typography(
             headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
@@ -153,7 +154,7 @@ private fun AdGeniusApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                NavigationBar(containerColor = Color.White, tonalElevation = 10.dp) {
+                NavigationBar(containerColor = Color(0xFF1B102B), contentColor = Ink, tonalElevation = 10.dp) {
                     NavigationBarItem(
                         selected = tab == 0, onClick = { tab = 0 },
                         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
@@ -168,6 +169,11 @@ private fun AdGeniusApp() {
                         selected = tab == 2, onClick = { tab = 2 },
                         icon = { Icon(Icons.Rounded.WorkspacePremium, null) },
                         label = { Text("Planos") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == 3, onClick = { tab = 3 },
+                        icon = { Icon(Icons.Rounded.Settings, null) },
+                        label = { Text("Config.") }
                     )
                 }
             }
@@ -198,7 +204,7 @@ private fun AdGeniusApp() {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().height(174.dp).clickable { picker.launch("image/*") },
                                 shape = RoundedCornerShape(22.dp),
-                                color = Color.White,
+                                color = Color(0xFF211532),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Line)
                             ) {
                                 if (photo != null) {
@@ -227,7 +233,7 @@ private fun AdGeniusApp() {
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF211532)), contentAlignment = Alignment.Center) {
                                             Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Violet, modifier = Modifier.size(25.dp))
                                         }
                                         Spacer(Modifier.height(9.dp))
@@ -334,6 +340,24 @@ private fun AdGeniusApp() {
                                                 if (p.optString("suggestedPrice").isNotBlank()) append("\nReferência sugerida: ${p.optString("suggestedPrice")}")
                                                 append("\nConfiança informada: ${p.optString("confidence", "Baixa")}")
                                                 if (p.optString("summary").isNotBlank()) append("\n${p.optString("summary")}")
+                                                val marketplaceRows = p.optJSONArray("marketplaces")
+                                                if (marketplaceRows != null) {
+                                                    append("\n\nPREÇOS POR MARKETPLACE")
+                                                    for (marketIndex in 0 until marketplaceRows.length()) {
+                                                        val market = marketplaceRows.optJSONObject(marketIndex) ?: continue
+                                                        append("\n${market.optString("platform")}: ")
+                                                        val low = market.optString("lowPrice")
+                                                        val average = market.optString("averagePrice")
+                                                        val high = market.optString("highPrice")
+                                                        if (average.isNotBlank()) {
+                                                            append("média ${average}")
+                                                            if (low.isNotBlank()) append(" • menor ${low}")
+                                                            if (high.isNotBlank()) append(" • maior ${high}")
+                                                        } else append("sem preço confirmado")
+                                                        append(" • ${market.optInt("comparableCount")} oferta(s)")
+                                                        if (market.optString("summary").isNotBlank()) append("\n${market.optString("summary")}")
+                                                    }
+                                                }
                                             }
                                         } ?: "Pesquisa de preços indisponível."
                                         val bodyText = buildString {
@@ -396,11 +420,7 @@ private fun AdGeniusApp() {
                     }
                     item { savingMessage?.let { StatusLine(it) } }
                     item {
-                        latest?.let { ad ->
-                            ResultCard(ad, onCopy = {
-                                copyText("${ad.title}\n\n${ad.body}\n\n${ad.tags}")
-                            })
-                        }
+                        latest?.let { ad -> SeparateResultCards(ad, onCopy = copyText) }
                     }
                     item {
                         Text(
@@ -449,7 +469,7 @@ private fun AdGeniusApp() {
                     }
                 }
 
-                else -> Column(
+                2 -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 18.dp)
                 ) {
@@ -475,7 +495,92 @@ private fun AdGeniusApp() {
                     }
                     Spacer(Modifier.height(20.dp))
                 }
+                3 -> SettingsScreen(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    onOpenPlans = { tab = 2 },
+                    onSwitchAccount = { SupabaseRepository.signOut(ctx); signedIn = false; tab = 0 },
+                    onSignedOut = { SupabaseRepository.signOut(ctx); signedIn = false; tab = 0 }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    onOpenPlans: () -> Unit,
+    onSwitchAccount: () -> Unit,
+    onSignedOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var displayName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var newEmail by rememberSaveable { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching { withContext(Dispatchers.IO) { SupabaseRepository.loadAccount(context) } }
+            .onSuccess { user ->
+                displayName = user.optJSONObject("user_metadata")?.optString("display_name").orEmpty()
+                email = user.optString("email"); newEmail = email
+            }.onFailure { message = it.message ?: "Não foi possível carregar a conta." }
+        loading = false
+    }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        BrandHeader("CENTRAL DA CONTA")
+        Text("Configurações", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Gerencie seu perfil, acesso e segurança.", color = Muted, fontSize = 13.sp)
+        SettingsPanel("CONTA", Icons.Rounded.Person) {
+            Text("Nome de exibição", color = Muted, fontSize = 11.sp)
+            OutlinedTextField(displayName, { displayName = it.take(60) }, Modifier.fillMaxWidth(), placeholder = { Text("Seu nome") }, singleLine = true, shape = RoundedCornerShape(13.dp), colors = fieldColors())
+            Text("E-mail atual", color = Muted, fontSize = 11.sp)
+            OutlinedTextField(email, {}, Modifier.fillMaxWidth(), enabled = false, singleLine = true, shape = RoundedCornerShape(13.dp), colors = fieldColors())
+            Text("Novo e-mail de login", color = Muted, fontSize = 11.sp)
+            OutlinedTextField(newEmail, { newEmail = it.take(160) }, Modifier.fillMaxWidth(), placeholder = { Text("novo@email.com") }, singleLine = true, shape = RoundedCornerShape(13.dp), colors = fieldColors())
+            Button(onClick = {
+                if (newEmail.isNotBlank() && !newEmail.contains("@")) { message = "Informe um e-mail válido."; return@Button }
+                saving = true; message = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { SupabaseRepository.updateAccount(context, displayName.trim(), newEmail.trim()) }
+                        message = if (newEmail.trim() != email) "Nome atualizado. Confirme a alteração do e-mail pelos links enviados pelo Supabase." else "Nome da conta atualizado."
+                        email = newEmail.trim()
+                    } catch (ex: Exception) { message = ex.message ?: "Não foi possível atualizar a conta." }
+                    finally { saving = false }
+                }
+            }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("SALVAR ALTERAÇÕES", fontWeight = FontWeight.Bold)
+            }
+        }
+        SettingsPanel("SEGURANÇA", Icons.Rounded.Shield) {
+            Text("A sessão é protegida com criptografia AES-GCM pelo Android Keystore. Nunca compartilhe sua senha ou códigos de confirmação.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("A mudança de e-mail pode exigir confirmação no endereço atual e no novo, conforme as regras do Supabase.", color = Muted, fontSize = 11.sp)
+        }
+        SettingsPanel("PLANOS", Icons.Rounded.WorkspacePremium) {
+            Text("Consulte os limites e escolha o plano adequado para suas campanhas.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                Icon(Icons.Rounded.Tune, null); Spacer(Modifier.width(8.dp)); Text("VER PLANOS E ALTERAR PLANO")
+            }
+        }
+        SettingsPanel("SESSÃO", Icons.Rounded.ManageAccounts) {
+            Text("Você pode encerrar esta sessão ou entrar com outra conta neste aparelho.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onSwitchAccount, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) { Icon(Icons.Rounded.SwitchAccount, null); Spacer(Modifier.width(8.dp)); Text("ENTRAR COM OUTRA CONTA") }
+            Button(onClick = onSignedOut, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B345C))) { Icon(Icons.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("SAIR DA CONTA") }
+        }
+        message?.let { Text(it, color = if (it.contains("atualizado", true) || it.contains("Confirme", true)) Mint else Color(0xFFFF9EAD), fontSize = 12.sp) }
+        if (loading) CircularProgressIndicator(color = Violet, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun SettingsPanel(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = Color(0xFF211532), shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = Violet); Spacer(Modifier.width(9.dp)); Text(title, color = Ink, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp) }
+            content()
         }
     }
 }
@@ -523,10 +628,53 @@ private fun HeroPill(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
+
+@Composable
+private fun SeparateResultCards(ad: Ad, onCopy: (String) -> Unit) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Text("SEU CONTEÚDO PRONTO", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        OutputSection("TÍTULO DO ANÚNCIO", ad.title, onCopy)
+        OutputSection("DESCRIÇÃO DO PRODUTO", ad.body, onCopy)
+        OutputSection("HASHTAGS", ad.tags, onCopy)
+        if (ad.priceResearch.isNotBlank()) {
+            OutputSection("PESQUISA DE PREÇOS", ad.priceResearch, onCopy)
+            ad.sources.forEach { source ->
+                Text("↗ ${source.title}", color = Violet, fontSize = 11.sp,
+                    modifier = Modifier.clickable { runCatching { uriHandler.openUri(source.url) } }.padding(start = 4.dp))
+            }
+        }
+        OutlinedButton(onClick = {
+            val text = "${ad.title}\n\n${ad.body}\n\n${ad.tags}"
+            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            runCatching { context.startActivity(Intent.createChooser(send, "Compartilhar anúncio")) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp)); Text("COMPARTILHAR CONTEÚDO")
+        }
+        Text("Copie cada bloco separadamente. Confira preço, frete e disponibilidade antes de publicar.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun OutputSection(title: String, value: String, onCopy: (String) -> Unit) {
+    Surface(color = Color(0xFF211532), shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, color = Violet, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp)
+            Text(value, color = Ink, fontSize = 13.sp, lineHeight = 20.sp)
+            OutlinedButton(onClick = { onCopy(value) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp)); Text("COPIAR")
+            }
+        }
+    }
+}
+
 @Composable
 private fun ResultCard(ad: Ad, onCopy: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF211532))
             .border(1.dp, Line, RoundedCornerShape(22.dp)).padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -577,7 +725,7 @@ private fun ResultCard(ad: Ad, onCopy: () -> Unit) {
 
 @Composable
 private fun HistoryCard(ad: Ad, onCopy: () -> Unit) {
-    Surface(color = Color.White, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+    Surface(color = Color(0xFF211532), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = SoftViolet, shape = RoundedCornerShape(7.dp)) {
@@ -616,7 +764,7 @@ private fun CurrentPlanCard(planCode: String, periodEnd: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color.White),
+                Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF211532)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Verified, null, tint = Mint, modifier = Modifier.size(23.dp))
@@ -637,7 +785,7 @@ private fun CurrentPlanCard(planCode: String, periodEnd: String) {
 
 @Composable
 private fun PlanCard(name: String, price: String, ads: String, videos: String, features: List<String>, featured: Boolean, current: Boolean = false) {
-    val background = if (featured) Ink else Color.White
+    val background = if (featured) Color(0xFF32145F) else Color(0xFF211532)
     val foreground = if (featured) Color.White else Ink
     Surface(
         color = background, shape = RoundedCornerShape(20.dp),
@@ -746,9 +894,10 @@ private fun StatusLine(message: String) {
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Violet, unfocusedBorderColor = Line,
-    focusedLabelColor = Violet, cursorColor = Violet,
-    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White
+    focusedBorderColor = Violet, unfocusedBorderColor = Line, focusedLabelColor = Violet, cursorColor = Violet,
+    focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
+    focusedContainerColor = Color(0xFF211532), unfocusedContainerColor = Color(0xFF211532),
+    disabledTextColor = Muted, disabledContainerColor = Color(0xFF211532)
 )
 
 @Composable
